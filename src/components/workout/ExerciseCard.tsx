@@ -6,13 +6,15 @@ import { lazy, Suspense } from 'react';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   ChevronDown, ChevronRight, ArrowLeftRight, Trash2, Plus, Dumbbell, Shield, HelpCircle,
-  Settings2, Trophy, Eye, Sparkles, Link2, Unlink, Zap, Flame, Check, Tag, Ruler, Lightbulb, Camera, ListOrdered
+  Settings2, Trophy, Eye, Sparkles, Link2, Unlink, Zap, Flame, Check, Tag, Ruler, Lightbulb, Camera, ListOrdered, Play
 } from 'lucide-react';
 import { WorkoutExercise, WorkoutSet, Exercise, POPULAR_MACHINE_BRANDS, EquipmentType, WeightUnit } from '../../types/workout';
 import { EXERCISES_DATABASE } from '../../data/exercises';
 import { SetRow } from './SetRow';
 import { ExerciseFeedbackPanel } from './ExerciseFeedbackPanel';
 import { QuickSetEditor } from './QuickSetEditor';
+import { BottomSheet } from '../common/BottomSheet';
+import { ListRow } from '../common/ListRow';
 import { getExerciseRecords, convertWeight, isAssistedExercise } from '../../utils/calculations';
 const HumanMuscle3DViewer = lazy(() => import('../3d/HumanMuscle3DViewer').then(module => ({default: module.HumanMuscle3DViewer})));
 import { resolveRecordedExercise } from '../../utils/exerciseResolver';
@@ -33,6 +35,7 @@ interface ExerciseCardProps {
   onOpenRpeGuide: () => void;
   onOpenGroupModal?: () => void;
   onUnlinkGroup?: () => void;
+  onOpenRoundRunner?: () => void;
   isDark?: boolean;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
@@ -53,6 +56,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
   onOpenRpeGuide,
   onOpenGroupModal,
   onUnlinkGroup,
+  onOpenRoundRunner,
   isDark = false,
   collapsed = false,
   onToggleCollapsed,
@@ -82,6 +86,8 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
   const [show3DViewer, setShow3DViewer] = useState(false);
   const [viewerMode, setViewerMode] = useState<'3d' | 'photos'>('3d');
   const [isCustomBrand, setIsCustomBrand] = useState(false);
+  const [isBrandSheetOpen, setIsBrandSheetOpen] = useState(false);
+  const [customBrandDraft, setCustomBrandDraft] = useState(exerciseItem.machineBrand || '');
   const [showMachineSetting, setShowMachineSetting] = useState(false);
   const [showQuickSets, setShowQuickSets] = useState(false);
 
@@ -217,14 +223,26 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
             {exerciseItem.groupType === 'superset' ? <Zap size={13} /> : <Flame size={13} />}
             {exerciseItem.groupLabel || (exerciseItem.groupType === 'superset' ? t("슈퍼세트") : t("컴파운드세트"))}
           </span>
-          <button
-            type="button"
-            onClick={onUnlinkGroup}
-            className="px-2 py-0.5 rounded-full bg-black/20 hover:bg-black/40 text-[10px] transition flex items-center gap-1"
-          >
-            <Unlink size={10} />
-            {t("묶음 해제")}
-          </button>
+          <div className="flex items-center gap-1.5">
+            {onOpenRoundRunner && (
+              <button
+                type="button"
+                onClick={onOpenRoundRunner}
+                className="px-2.5 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[10px] font-bold transition flex items-center gap-1"
+              >
+                <Play size={10} />
+                {t("라운드 진행")}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onUnlinkGroup}
+              className="px-2 py-0.5 rounded-full bg-black/20 hover:bg-black/40 text-[10px] transition flex items-center gap-1"
+            >
+              <Unlink size={10} />
+              {t("묶음 해제")}
+            </button>
+          </div>
         </div>
       )}
 
@@ -498,39 +516,19 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
             <span>{t("머신 브랜드:")}</span>
           </div>
 
-          {!isCustomBrand ? (
-            <select
-              aria-label={t("머신 브랜드")}
-              value={exerciseItem.machineBrand || ''}
-              onChange={(e) => handleBrandSelect(e.target.value)}
-              className="bg-white dark:bg-[#2C2C2E] text-[#FF9500] font-bold rounded-xl px-2.5 py-1 text-xs border border-black/10 dark:border-white/10 outline-none cursor-pointer"
-            >
-              <option value="">{t("브랜드 선택")}</option>
-              {exerciseItem.machineBrand && !POPULAR_MACHINE_BRANDS.some(b => b === exerciseItem.machineBrand) && <option value={exerciseItem.machineBrand}>{exerciseItem.machineBrand}</option>}
-              {POPULAR_MACHINE_BRANDS.map((b) => (
-                <option key={b} value={b}>
-                  {b === '기타 (직접 입력)' ? t('기타 (직접 입력)') : b}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <div className="flex items-center gap-1">
-              <input
-                type="text"
-                value={exerciseItem.machineBrand || ''}
-                placeholder={t("머신 브랜드 직접 입력")}
-                onChange={(e) => onUpdate({ ...exerciseItem, machineBrand: e.target.value })}
-                className="bg-white dark:bg-[#2C2C2E] text-[#FF9500] font-bold rounded-xl px-2.5 py-1 text-xs border border-black/10 dark:border-white/10 w-40 outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setIsCustomBrand(false)}
-                className="text-[11px] text-gray-400 hover:underline"
-              >
-                {t("목록 선택")}
-              </button>
-            </div>
-          )}
+          <button
+            type="button"
+            aria-label={t("머신 브랜드")}
+            onClick={() => {
+              setCustomBrandDraft(exerciseItem.machineBrand || '');
+              setIsCustomBrand(false);
+              setIsBrandSheetOpen(true);
+            }}
+            className="tds-pressable inline-flex items-center gap-1.5 bg-surface-elevated text-[#FF9500] font-bold rounded-[12px] px-3 py-1.5 text-xs border border-line-subtle"
+          >
+            <span>{exerciseItem.machineBrand || t("브랜드 선택")}</span>
+            <ChevronDown size={13} className="text-ink-tertiary" />
+          </button>
 
           <button
             type="button"
@@ -629,7 +627,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
                   <span className="font-bold text-gray-700 dark:text-gray-300 inline-flex items-center gap-1"><ListOrdered size={13} />{t("올바른 운동 순서")}</span>
                   {displayExerciseInstructions(baseExercise).slice(0, 4).map((step, idx) => (
                     <p key={idx} className="text-gray-600 dark:text-gray-400 text-[11px] leading-relaxed flex items-start gap-1.5">
-                      <span className="w-4 h-4 rounded-full bg-red-500/15 text-accent text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                      <span className="tds-num w-4 h-4 rounded-full bg-accent/15 text-accent text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
                         {idx + 1}
                       </span>
                       <span>{step}</span>
@@ -725,15 +723,82 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
         <div className="px-4 py-2 bg-[#F2F2F7]/50 dark:bg-[#1F1F21] border-t border-black/5 dark:border-white/5 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
           <div className="flex items-center gap-1.5 font-bold">
             <Trophy size={13} className="text-[#FF9500]" />
-            <span>{t("최고 중량:")} {records.maxWeight}{currentUnit}</span>
+            <span className="tds-num">{t("최고 중량:")} {records.maxWeight}{currentUnit}</span>
           </div>
           <div className="flex items-center gap-1 font-semibold text-[11px]">
             <span>{t("추정 1RM:")}</span>
-            <span className="font-extrabold text-accent">{records.max1RM}{currentUnit}</span>
+            <span className="tds-num font-extrabold text-accent">{records.max1RM}{currentUnit}</span>
           </div>
         </div>
       )}
       </div>
+
+      <BottomSheet
+        open={isBrandSheetOpen}
+        onClose={() => setIsBrandSheetOpen(false)}
+        title={t("머신 브랜드")}
+        closeLabel={t("닫기")}
+      >
+        <div className="space-y-3">
+          {/* 직접 입력 영역 */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              onUpdate({ ...exerciseItem, machineBrand: customBrandDraft.trim() || undefined });
+              setIsBrandSheetOpen(false);
+            }}
+            className="flex items-center gap-2"
+          >
+            <input
+              type="text"
+              value={customBrandDraft}
+              onChange={(e) => setCustomBrandDraft(e.target.value)}
+              placeholder={t("머신 브랜드 직접 입력")}
+              className="flex-1 min-w-0 h-11 px-3.5 rounded-[14px] bg-surface-base border border-line-subtle text-sm font-semibold text-ink-primary placeholder-ink-tertiary outline-none focus:border-accent"
+            />
+            <button
+              type="submit"
+              className="tds-pressable h-11 px-4 rounded-[14px] bg-accent text-white text-sm font-bold shrink-0"
+            >
+              {t("저장")}
+            </button>
+          </form>
+
+          {/* 브랜드 목록 */}
+          <div className="divide-y divide-line-subtle rounded-[16px] bg-surface-base overflow-hidden">
+            <ListRow
+              left={
+                <span className="w-5 flex items-center justify-center">
+                  {!exerciseItem.machineBrand && <Check size={16} className="text-accent" />}
+                </span>
+              }
+              title={<span className={!exerciseItem.machineBrand ? 'text-accent' : ''}>{t("브랜드 선택")}</span>}
+              onClick={() => {
+                onUpdate({ ...exerciseItem, machineBrand: undefined });
+                setIsBrandSheetOpen(false);
+              }}
+            />
+            {POPULAR_MACHINE_BRANDS.filter((b) => b !== '기타 (직접 입력)').map((brand) => {
+              const selected = exerciseItem.machineBrand === brand;
+              return (
+                <ListRow
+                  key={brand}
+                  left={
+                    <span className="w-5 flex items-center justify-center">
+                      {selected && <Check size={16} className="text-accent" />}
+                    </span>
+                  }
+                  title={<span className={selected ? 'text-accent' : ''}>{brand}</span>}
+                  onClick={() => {
+                    onUpdate({ ...exerciseItem, machineBrand: brand });
+                    setIsBrandSheetOpen(false);
+                  }}
+                />
+              );
+            })}
+          </div>
+        </div>
+      </BottomSheet>
     </div>
   );
 };

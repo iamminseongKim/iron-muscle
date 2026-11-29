@@ -16,6 +16,8 @@ import { WorkoutShareCard } from './WorkoutShareCard';
 import { BackupPanel } from './BackupPanel';
 import { EditSessionModal } from './EditSessionModal';
 import { ConditionIcon } from '../common/ConditionIcon';
+import { showToast } from '../common/Toast';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import { saveFileToDevice } from '../../utils/nativeFile';
 import { mergeDaySessions } from '../../utils/sessionMerge';
 import {
@@ -122,11 +124,25 @@ export const WorkoutHistoryView: React.FC<WorkoutHistoryViewProps> = ({ weightUn
     return () => { window.removeEventListener('iron_sessions_change', refresh); window.removeEventListener('storage', refresh); };
   }, []);
 
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description?: string;
+    confirmLabel: string;
+    tone?: 'primary' | 'danger';
+    onConfirm: () => void;
+  } | null>(null);
+
   const handleDeleteSession = (sessionId: string, sessionDate: string) => {
-    if (window.confirm(`${sessionDate} ${t("의 운동 기록을 정말 삭제하시겠습니까?")}`)) {
-      try { removeSession(sessionId, 'history'); }
-      catch (error) { alert(t((error as Error).message)); }
-    }
+    setConfirmState({
+      title: `${sessionDate} ${t("의 운동 기록을 정말 삭제하시겠습니까?")}`,
+      confirmLabel: t('삭제'),
+      tone: 'danger',
+      onConfirm: () => {
+        setConfirmState(null);
+        try { removeSession(sessionId, 'history'); }
+        catch (error) { showToast(t((error as Error).message), 'error'); }
+      },
+    });
   };
 
   // 과거 운동 수정 모달 열기
@@ -138,7 +154,7 @@ export const WorkoutHistoryView: React.FC<WorkoutHistoryViewProps> = ({ weightUn
   // 과거 운동 수정 저장
   const handleSaveEditedSession = (updatedSession: WorkoutSession) => {
     try { saveWithRecovery(updatedSession, 'history'); }
-    catch (error) { alert(t((error as Error).message)); }
+    catch (error) { showToast(t((error as Error).message), 'error'); }
   };
 
   // 오늘 운동 기록 합치기 피드백
@@ -157,24 +173,27 @@ export const WorkoutHistoryView: React.FC<WorkoutHistoryViewProps> = ({ weightUn
       dailySessions.reduce((acc, s) => acc + (s.durationSeconds || 0), 0) / 60
     );
 
-    const confirmed = window.confirm(
-      `[${t("오늘 운동 기록 합치기")}]\n\n${selectedDate} - ${dailySessions.length}${t("개의 세션을 하나로 합치시겠습니까?")}\n\n• ${t("총 종목:")} ${totalExCount}${t("개")}\n• ${t("총 세트:")} ${totalSetCount}${t("세트")}\n• ${t("총 소요 시간:")} ${totalMinutes}${t("분")}\n\n${t("모든 종목과 세트, 무게 기록이 손상 없이 순서대로 통합됩니다.")}`
-    );
-
-    if (!confirmed) return;
-
-    try {
-      const merged = mergeDaySessions(dailySessions);
-      const daySessionIds = new Set(dailySessions.map((s) => s.id));
-      const restSessions = sessions.filter((s) => !daySessionIds.has(s.id));
-      const updated = [merged, ...restSessions];
-      setSessions(updated);
-      saveSessions(updated);
-      setMergeFeedback(`${t("오늘의 운동 기록 ")}${dailySessions.length}${t("개가 하나로 깔끔하게 합쳐졌습니다!")}`);
-      setTimeout(() => setMergeFeedback(''), 4000);
-    } catch (e) {
-      alert((e as Error).message);
-    }
+    setConfirmState({
+      title: t("오늘 운동 기록 합치기"),
+      description: `${selectedDate} - ${dailySessions.length}${t("개의 세션을 하나로 합치시겠습니까?")}\n${t("총 종목:")} ${totalExCount}${t("개")} · ${t("총 세트:")} ${totalSetCount}${t("세트")} · ${t("총 소요 시간:")} ${totalMinutes}${t("분")}\n${t("모든 종목과 세트, 무게 기록이 손상 없이 순서대로 통합됩니다.")}`,
+      confirmLabel: t("합치기"),
+      tone: 'primary',
+      onConfirm: () => {
+        setConfirmState(null);
+        try {
+          const merged = mergeDaySessions(dailySessions);
+          const daySessionIds = new Set(dailySessions.map((s) => s.id));
+          const restSessions = sessions.filter((s) => !daySessionIds.has(s.id));
+          const updated = [merged, ...restSessions];
+          setSessions(updated);
+          saveSessions(updated);
+          setMergeFeedback(`${t("오늘의 운동 기록 ")}${dailySessions.length}${t("개가 하나로 깔끔하게 합쳐졌습니다!")}`);
+          setTimeout(() => setMergeFeedback(''), 4000);
+        } catch (e) {
+          showToast((e as Error).message, 'error');
+        }
+      },
+    });
   };
 
   // 샘플 데이터 불러오기 (데모용)
@@ -185,10 +204,16 @@ export const WorkoutHistoryView: React.FC<WorkoutHistoryViewProps> = ({ weightUn
 
   // 전체 기록 초기화
   const handleClearAllHistory = () => {
-    if (window.confirm(t('모든 운동 기록을 복구함으로 옮기시겠습니까? 30일간 복원할 수 있습니다.'))) {
-      try { removeAllSessions(); }
-      catch (error) { alert(t((error as Error).message)); }
-    }
+    setConfirmState({
+      title: t('모든 운동 기록을 복구함으로 옮기시겠습니까? 30일간 복원할 수 있습니다.'),
+      confirmLabel: t('초기화'),
+      tone: 'danger',
+      onConfirm: () => {
+        setConfirmState(null);
+        try { removeAllSessions(); }
+        catch (error) { showToast(t((error as Error).message), 'error'); }
+      },
+    });
   };
 
   // Available dates that have workouts
@@ -1222,6 +1247,17 @@ export const WorkoutHistoryView: React.FC<WorkoutHistoryViewProps> = ({ weightUn
         onClose={() => setIsEditModalOpen(false)}
         session={editingSession}
         onSave={handleSaveEditedSession}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title || ''}
+        description={confirmState?.description}
+        confirmLabel={confirmState?.confirmLabel || t('확인')}
+        cancelLabel={t('취소')}
+        tone={confirmState?.tone}
+        onConfirm={() => confirmState?.onConfirm()}
+        onCancel={() => setConfirmState(null)}
       />
     </div>
   );

@@ -132,14 +132,14 @@ export const HistoryDashboard: React.FC<HistoryDashboardProps> = ({ weightUnit =
             <div className="bg-[#F9F9FB] dark:bg-[#252528] p-3.5 rounded-2xl space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-gray-700 dark:text-gray-300">{targetExercise ? `${displayExercise(targetExercise)} ${t("성장률")}` : t('종목별 성장 기록')}</span>
-                <span className={`text-sm font-black ${
+                <span className={`tds-num text-sm font-black ${
                   (progression.records.length < 2 || progression.comparisonLimited)
-                    ? 'text-gray-400'
+                    ? 'text-ink-tertiary'
                     : progression.growthRate > 0
-                    ? 'text-accent-bright'
+                    ? 'text-status-positive'
                     : progression.growthRate === 0
-                    ? 'text-gray-400'
-                    : 'text-[#FF9500]'
+                    ? 'text-ink-tertiary'
+                    : 'text-status-warning'
                 }`}>
                   {(progression.records.length < 2 || progression.comparisonLimited)
                     ? t('기록 측정 중')
@@ -164,21 +164,21 @@ export const HistoryDashboard: React.FC<HistoryDashboardProps> = ({ weightUnit =
                       : null;
 
                     return (
-                      <div key={i} className="flex items-center justify-between p-2.5 bg-white dark:bg-[#1C1C1E] rounded-xl text-xs shadow-xs">
+                      <div key={i} className="flex items-center justify-between p-2.5 bg-surface-elevated border border-line-subtle rounded-xl text-xs">
                         <div className="flex items-center gap-2">
-                          <span className="text-[11px] font-semibold text-gray-400">{rec.date}</span>
+                          <span className="tds-num text-[11px] font-semibold text-ink-tertiary">{rec.date}</span>
                           {rec.brand && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-[#FF9500]/10 text-[#FF9500] text-[10px] font-semibold">
+                            <span className="px-1.5 py-0.5 rounded-md bg-status-warning/10 text-status-warning text-[10px] font-semibold">
                               {rec.brand.split(' ')[0]}
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-gray-500">{rec.weight}{recUnit} × {rec.reps}{t("회")}</span>
+                        <div className="flex items-center gap-2 tds-num">
+                          <span className="text-ink-secondary">{rec.weight}{recUnit} × {rec.reps}{t("회")}</span>
                           <span className="font-bold text-accent">
                             {t("추정 1RM")} {rec.max1RM}{recUnit}
                             {converted1RM !== null && (
-                              <span className="text-[11px] font-normal text-gray-400 dark:text-gray-400 ml-1">
+                              <span className="text-[11px] font-normal text-ink-tertiary ml-1">
                                 (≈{converted1RM}{weightUnit})
                               </span>
                             )}
@@ -231,7 +231,7 @@ export const HistoryDashboard: React.FC<HistoryDashboardProps> = ({ weightUnit =
                       {t("디로딩")}
                     </span>
                   )}
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-gray-200 text-xs font-bold">
+                  <span className="tds-num px-2.5 py-0.5 rounded-full bg-surface-muted text-ink-primary text-xs font-bold">
                     {vol.toLocaleString()} {weightUnit}
                   </span>
                 </div>

@@ -66,8 +66,8 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
   });
   const pending = jobs.filter(j => j.state !== 'sent').length;
   const lastSent = jobs.filter(j => j.state === 'sent').sort((a,b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-  const section = 'soft-surface bg-white dark:bg-[#1E1B24] p-5 space-y-4';
-  const button = 'rounded-xl px-4 py-3 bg-accent text-white text-sm font-bold disabled:opacity-40';
+  const section = 'tds-card p-5 space-y-4';
+  const button = 'tds-pressable rounded-[14px] px-4 py-3 bg-accent text-white text-sm font-bold disabled:opacity-40';
   return <div className="max-w-lg mx-auto px-4 pt-4 pb-32 space-y-4">
     <div>
       <div className="flex items-center gap-2">
@@ -84,7 +84,7 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
     <AdaptiveSettings />
     <section className={section}>
       <h3 className="font-bold flex items-center gap-2"><User size={18}/>{t('내 신체 정보')}</h3>
-      <div><span className="text-3xl font-black">{preferences.weight ? (preferences.weight.kg * unitFactor).toFixed(1) : '—'}</span><span className="ml-2 text-gray-500">{weightUnit}</span></div>
+      <div><span className="tds-num text-3xl font-black text-ink-primary">{preferences.weight ? (preferences.weight.kg * unitFactor).toFixed(1) : '—'}</span><span className="ml-2 text-ink-secondary">{weightUnit}</span></div>
       {preferences.weight && <p className="text-xs text-gray-500">{t(preferences.weight.source === 'manual' ? '직접 입력' : '건강 앱에서 가져옴')} · {new Date(preferences.weight.measuredAt).toLocaleString(getLanguage())}</p>}
       <form onSubmit={e => { e.preventDefault(); void action(async () => {
         const value = Number(weightInput) / unitFactor;
@@ -187,24 +187,32 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
     </section>
     <section className={section}>
       <h3 className="font-bold flex items-center gap-2"><Settings size={18}/>{t('앱 설정')}</h3>
-      <div className="flex justify-between items-center text-sm"><span>{t('테마')}</span><button onClick={onToggleTheme} className="p-3 rounded-xl bg-gray-100 dark:bg-white/10">{t(isDark ? '다크' : '라이트')}</button></div>
-      <div className="flex justify-between items-center gap-3 text-sm">
-        <span>{t('강조 색상')}</span>
+      <div className="flex justify-between items-center text-sm min-h-[44px]"><span className="font-medium text-ink-primary">{t('테마')}</span><button onClick={onToggleTheme} className="tds-pressable px-3.5 py-2 rounded-[12px] bg-surface-muted text-ink-primary font-semibold">{t(isDark ? '다크' : '라이트')}</button></div>
+      <div className="flex justify-between items-center gap-3 text-sm min-h-[44px]">
+        <span className="font-medium text-ink-primary">{t('강조 색상')}</span>
         <div className="flex gap-2" role="group" aria-label={t('강조 색상')}>
           {(['green', 'purple'] as const).map(theme => <button key={theme} type="button" aria-pressed={accentTheme === theme}
             onClick={() => onAccentThemeChange(theme)}
-            className={`flex items-center gap-2 rounded-xl px-3 py-2 font-semibold border transition ${accentTheme === theme ? 'border-accent bg-accent/10' : 'border-transparent bg-gray-100 dark:bg-white/10'}`}>
+            className={`tds-pressable flex items-center gap-2 rounded-[12px] px-3 py-2 font-semibold border transition ${accentTheme === theme ? 'border-accent bg-accent/10 text-accent' : 'border-transparent bg-surface-muted text-ink-secondary'}`}>
             <span className={`h-3 w-3 rounded-full ${theme === 'green' ? 'bg-[#0F766E]' : 'bg-[#6D28D9]'}`} aria-hidden="true" />
             {t(theme === 'green' ? '초록색' : '보라색')}
           </button>)}
         </div>
       </div>
-      <div className="flex justify-between items-center text-sm"><span>{t('표시 무게 단위')}</span><button onClick={() => { onToggleWeightUnit(); setWeightInput(''); }} className="p-3 rounded-xl bg-gray-100 dark:bg-white/10">{weightUnit}</button></div>
+      <div className="flex justify-between items-center text-sm min-h-[44px]"><span className="font-medium text-ink-primary">{t('표시 무게 단위')}</span><button onClick={() => { onToggleWeightUnit(); setWeightInput(''); }} className="tds-pressable tds-num px-3.5 py-2 rounded-[12px] bg-surface-muted text-ink-primary font-semibold">{weightUnit}</button></div>
     </section>
     {Capacitor.getPlatform() === 'android' && <AppUpdates />}
     <RoutineLibrary />
-    <RecoveryPanel />
-    <BackupPanel onRestored={() => {}}/>
+    <details className={section}>
+      <summary className="font-bold cursor-pointer flex items-center justify-between">
+        <span>{t('복구함')} · {t('백업')}</span>
+        <ChevronRight size={16} className="text-ink-tertiary" />
+      </summary>
+      <div className="pt-3 space-y-4">
+        <RecoveryPanel />
+        <BackupPanel onRestored={() => {}}/>
+      </div>
+    </details>
     <details className={section}>
       <summary className="font-bold cursor-pointer"><Shield size={18} className="inline mr-2"/>{t('건강 데이터 개인정보 안내')}</summary>
       <p className="text-sm leading-relaxed">{t('허용한 경우에만 최근 체중을 읽고 완료한 운동을 건강 앱에 저장합니다. Iron Muscle은 건강 데이터를 외부 서버로 보내거나 광고에 사용하지 않습니다. 건강 앱 자체의 동기화 설정은 별도로 적용됩니다.')}</p>

@@ -6,6 +6,7 @@ import { useKeyboardViewport } from './hooks/useKeyboardViewport';
 import { Lock } from 'lucide-react';
 import { HoldToCompleteButton } from './components/workout/HoldToCompleteButton';
 import { OfflineStatus } from './components/common/OfflineStatus';
+import { ToastViewport } from './components/common/Toast';
 import { RecoveryUndo } from './components/library/RecoveryPanel';
 import { Header } from './components/common/Header';
 import { TabNavigation } from './components/common/TabNavigation';
@@ -191,7 +192,7 @@ export const App: React.FC = () => {
   }, [isDark, accentTheme]);
 
   return (
-    <div className="iron-app-shell min-h-screen bg-white dark:bg-[#121019] text-[#24212B] dark:text-[#F5F3F8] flex flex-col transition-colors duration-200">
+    <div className="iron-app-shell min-h-screen bg-surface-canvas text-ink-primary flex flex-col transition-colors duration-200">
       <div ref={contentRef} className="isolate flex min-h-screen flex-col">
       {/* 상단 헤더 & 단일화된 총 운동 시간 시계 & 테마 스위처 */}
       <Header
@@ -228,6 +229,7 @@ export const App: React.FC = () => {
 
       {/* 하단 탭 네비게이션 */}
       <TabNavigation activeTab={activeTab} onTabChange={setActiveTab} />
+      <ToastViewport />
       </div>
       {isTouchLocked && (
         <div ref={lockRef} role="dialog" aria-modal="true" aria-labelledby="touch-lock-title"

@@ -42,18 +42,74 @@
   --accent-950-rgb: 46 16 101;
   --accent-soft: #EDE9FE;
   --accent-soft-dark: #33234E;
+  --bg-canvas: #FFFFFF;
+  --bg-surface: #F4F5F7;
+  --bg-elevated: #FFFFFF;
+  --bg-muted: #E8EAEE;
+  --text-primary: #191F28;
+  --text-secondary: #4E5968;
+  --text-tertiary: #8B95A1;
+  --border-subtle: rgba(0, 27, 55, 0.08);
+  --status-positive: #16A34A;
+  --status-warning: #F59E0B;
+  --status-danger: #EF4444;
+  --radius-card: 20px;
+  --radius-control: 14px;
+  --radius-pill: 9999px;
+  --ease-bezier: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.22, 1.25, 0.36, 1);
+  --motion-fast: 150ms;
+  --motion-base: 240ms;
+}
+
+.dark {
+  --bg-canvas: #101012;
+  --bg-surface: #1B1C20;
+  --bg-elevated: #25262B;
+  --bg-muted: #2F3138;
+  --text-primary: #F4F5F7;
+  --text-secondary: #B0B8C1;
+  --text-tertiary: #7C8490;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --status-positive: #22C55E;
+  --status-warning: #FBBF24;
+  --status-danger: #F87171;
 }
 
 /* Soft surface separation inspired by the reference. The floating dock keeps its glass treatment below. */
 .soft-surface {
-  background-color: #F4F3F8;
+  background-color: var(--bg-surface);
   border: 0;
-  border-radius: 20px;
-  box-shadow: 0 5px 16px rgba(40, 35, 55, .045);
+  border-radius: var(--radius-card);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, .04);
 }
 .dark .soft-surface {
-  background-color: #1E1B24;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, .2);
+  background-color: var(--bg-surface);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .24);
+}
+
+.tds-card {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+}
+
+.tds-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.tds-pressable {
+  touch-action: manipulation;
+  transition: transform var(--motion-fast) var(--ease-bezier),
+    background-color var(--motion-fast) ease,
+    opacity var(--motion-fast) ease;
+}
+.tds-pressable:not(:disabled):active {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tds-pressable { transition: none; }
+  .tds-pressable:not(:disabled):active { transform: none; }
 }
 
 @media (max-width: 360px) {

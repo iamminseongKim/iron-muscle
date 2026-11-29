@@ -1104,5 +1104,12 @@
   "0.5초 줄이기": "Réduire de 0,5 seconde",
   "0.5초 늘리기": "Augmenter de 0,5 seconde",
   "통증, 불편감, 도움받은 반복 등을 자유롭게 적으세요.": "Notez douleurs, gêne, répétitions assistées ou autres détails.",
-  "통증과 불편감은 메모에 남겨 주세요.": "Notez les douleurs et la gêne dans vos remarques."
+  "통증과 불편감은 메모에 남겨 주세요.": "Notez les douleurs et la gêne dans vos remarques.",
+  "라운드 진행": "Lancer les tours",
+  "라운드": "Tour",
+  "라운드 완료 및 설문": "Terminer le tour et noter",
+  "저장하고 다음 라운드로": "Enregistrer et tour suivant",
+  "건너뛰고 다음 라운드로": "Passer au tour suivant",
+  "저장하고 라운드 마침": "Enregistrer et terminer",
+  "다음 라운드 전에 컨디션과 자극을 기록하세요.": "Notez votre RPE et votre ressenti musculaire avant le tour suivant."
 }

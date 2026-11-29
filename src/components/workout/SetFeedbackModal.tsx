@@ -29,9 +29,32 @@ export function SetFeedbackModal({ set, unit, onUpdate, onConfirm, onClose }: {
         <label className="text-xs">{t('무게')} ({unit})<input aria-label={t('실제') + ' ' + t('무게')} className={field} type="number" step="0.5" value={set.weight} onChange={e => onUpdate({ ...set, weight: Number(e.target.value) })} /></label>
         <label className="text-xs">{t('횟수')}<input aria-label={t('실제') + ' ' + t('횟수')} className={field} type="number" min="0" step="1" value={set.reps} onChange={e => onUpdate({ ...set, reps: Math.max(0, Math.floor(Number(e.target.value))) })} /></label>
       </div>
-      <label className="block text-xs">{t('세트 유형')}<select className={field} value={type} onChange={e => { const selected = SET_TYPES.find(key => key === e.target.value); if (selected && selected in SET_TYPE_LABELS) onUpdate({ ...set, setType: selected }); }}>
-        {Object.entries(SET_TYPE_LABELS).map(([code, label]) => <option key={code} value={code}>{t(label)}</option>)}
-      </select></label>
+      <div className="space-y-1.5">
+        <span className="text-xs font-semibold text-ink-secondary block">{t('세트 유형')}</span>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('세트 유형')}>
+          {Object.entries(SET_TYPE_LABELS).map(([code, label]) => {
+            const active = type === code;
+            return (
+              <button
+                key={code}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  const selected = SET_TYPES.find(key => key === code);
+                  if (selected && selected in SET_TYPE_LABELS) onUpdate({ ...set, setType: selected });
+                }}
+                className={`tds-pressable px-2.5 py-1.5 rounded-[10px] text-xs font-bold border transition ${
+                  active
+                    ? 'bg-accent text-white border-accent'
+                    : 'bg-surface-base text-ink-secondary border-line-subtle'
+                }`}
+              >
+                {t(label)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
       {type === 'DROP_SET' && <div className="space-y-2">
         {(set.dropSegments || []).map((segment, index) => <div className="flex gap-2" key={index}>
           <label className="text-xs flex-1">{t('무게')} {index + 1}<input className={field} type="number" step="0.5" value={segment.weight} onChange={e => onUpdate({ ...set, dropSegments: set.dropSegments?.map((part, i) => i === index ? { ...part, weight: Number(e.target.value) } : part) })} /></label>
@@ -53,9 +76,56 @@ export function SetFeedbackModal({ set, unit, onUpdate, onConfirm, onClose }: {
       <section className="space-y-2" aria-label={t('실제 RPE')}><h4 className="text-sm font-bold">{t(set.targetRpe === undefined ? '체감 강도 (RPE)' : '실제 RPE')}</h4>
         <RpeSlider value={actualRpe} onCommit={updateRpe} />
       </section>
-      <div className="space-y-2">
-        <label className="block text-xs">{t('실패 유형')}<select className={field} value={set.failureType || 'UNKNOWN'} onChange={e => { const failureType = failureTypes.find(code => code === e.target.value); if (failureType) onUpdate({ ...set, failureType: failureType }); }}>{Object.entries(failures).map(([code, label]) => <option key={code} value={code}>{t(label)}</option>)}</select></label>
-        <label className="block text-xs">{t('자극 만족도')}<select className={field} value={set.stimulusFeedback ?? ''} onChange={e => onUpdate({ ...set, stimulusFeedback: e.target.value ? Number(e.target.value) : undefined })}><option value="">{t('미기록')}</option>{[1,2,3,4,5].map(v => <option key={v}>{v}</option>)}</select></label>
+      <div className="space-y-3">
+        <div className="space-y-1.5">
+          <span className="text-xs font-semibold text-ink-secondary block">{t('실패 유형')}</span>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('실패 유형')}>
+            {Object.entries(failures).map(([code, label]) => {
+              const active = (set.failureType || 'UNKNOWN') === code;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    const failureType = failureTypes.find(c => c === code);
+                    if (failureType) onUpdate({ ...set, failureType });
+                  }}
+                  className={`tds-pressable px-2.5 py-1.5 rounded-[10px] text-xs font-bold border transition ${
+                    active
+                      ? 'bg-accent/12 text-accent border-accent/40'
+                      : 'bg-surface-base text-ink-secondary border-line-subtle'
+                  }`}
+                >
+                  {t(label)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="space-y-1.5">
+          <span className="text-xs font-semibold text-ink-secondary block">{t('자극 만족도')}</span>
+          <div className="grid grid-cols-5 gap-1.5" role="group" aria-label={t('자극 만족도')}>
+            {[1, 2, 3, 4, 5].map(v => {
+              const active = set.stimulusFeedback === v;
+              return (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onUpdate({ ...set, stimulusFeedback: active ? undefined : v })}
+                  className={`tds-pressable tds-num h-10 rounded-[12px] text-sm font-bold border transition ${
+                    active
+                      ? 'bg-accent text-white border-accent'
+                      : 'bg-surface-base text-ink-secondary border-line-subtle'
+                  }`}
+                >
+                  {v}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <label className="block text-xs">{t('세트 메모')}<textarea aria-label={t('세트 메모')} placeholder={t('통증, 불편감, 도움받은 반복 등을 자유롭게 적으세요.')} className={field} maxLength={2000} rows={3} value={set.comment || ''} onChange={e => onUpdate({ ...set, comment: e.target.value, commentSource: 'recorded' })} /></label>
         {(set.painFeedback || set.assistedReps !== undefined) && <div className="text-xs text-gray-500 dark:text-gray-400" data-legacy-feedback>
           {set.painFeedback && <p>{t('통증 부위')} · {set.painFeedback.location || t('미기록')} · {t('통증 강도')} {set.painFeedback.intensity}/10</p>}

@@ -30,14 +30,14 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header
-      className="sticky top-0 z-30 bg-white/95 dark:bg-[#191620]/95 backdrop-blur-xl shadow-[0_2px_16px_rgba(0,0,0,0.04)] px-4 pb-3"
+      className="sticky top-0 z-30 bg-surface-canvas/90 backdrop-blur-xl border-b border-line-subtle px-4 pb-3"
       style={{ paddingTop: 'max(10px, env(safe-area-inset-top, 0px))' }}
     >
       <div className="max-w-lg md:max-w-5xl lg:max-w-7xl mx-auto flex items-center justify-between min-h-[40px]">
         <div className="flex items-center gap-2 shrink-0">
           <img src="/brand-mark.svg" alt="" className="w-8 h-8 shrink-0"/>
           <div>
-            <h1 className="font-bold text-sm tracking-[0.02em] text-[#1D1D1F] dark:text-white flex items-center gap-1 whitespace-nowrap">
+            <h1 className="font-bold text-sm tracking-[0.02em] text-ink-primary flex items-center gap-1 whitespace-nowrap">
               IRON <span className="text-accent">MUSCLE</span>
             </h1>
           </div>

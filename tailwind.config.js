@@ -40,6 +40,25 @@ export default {
           orange: '#FF9500',
           green: '#34C759',
         },
+        surface: {
+          canvas: 'var(--bg-canvas)',
+          base: 'var(--bg-surface)',
+          elevated: 'var(--bg-elevated)',
+          muted: 'var(--bg-muted)',
+        },
+        ink: {
+          primary: 'var(--text-primary)',
+          secondary: 'var(--text-secondary)',
+          tertiary: 'var(--text-tertiary)',
+        },
+        line: {
+          subtle: 'var(--border-subtle)',
+        },
+        status: {
+          positive: 'var(--status-positive)',
+          warning: 'var(--status-warning)',
+          danger: 'var(--status-danger)',
+        },
       }
     },
   },

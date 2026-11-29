@@ -4,6 +4,7 @@ import { resolveExercise } from '../../utils/exerciseResolver';
 import { Routine, loadRoutines, parseRoutine, recipeFromSession, saveRoutine, deleteRoutine, routineLink, sessionFromRoutine, ROUTINES_CHANGE } from '../../utils/routines';
 import { loadActiveSession, loadSavedSessions, saveActiveSession } from '../../utils/storage';
 import { saveFileToDevice } from '../../utils/nativeFile';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 export function RoutineLibrary() {
   const previewRef = useRef<HTMLDivElement>(null);
@@ -15,6 +16,7 @@ export function RoutineLibrary() {
   const [preview, setPreview] = useState<Routine | null>(null);
   const [message, setMessage] = useState('');
   const [share, setShare] = useState('');
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const history = loadSavedSessions();
   const action = (fn: () => void) => { try { fn(); setMessage(''); } catch (e) { setMessage((e as Error).message); } };
   useEffect(() => {
@@ -57,7 +59,7 @@ export function RoutineLibrary() {
       {routines.map(r => <div key={r.id} className="flex flex-wrap items-center gap-2 border-t border-black/10 dark:border-white/10 pt-2">
         <button className="text-left font-semibold flex-1 min-w-0 break-words" onClick={() => { setPreview(r); setShare(''); }}>{r.name}</button>
         <button className={button} onClick={() => start(r)}>{t('루틴 시작')}</button>
-        <button className={button} onClick={() => { if (confirm(t('이 루틴을 삭제하시겠습니까? 운동 기록은 유지됩니다.'))) action(() => { deleteRoutine(r.id); if (preview?.id === r.id) setPreview(null); }); }}>{t('삭제')}</button>
+        <button className={button} onClick={() => setDeleteTargetId(r.id)}>{t('삭제')}</button>
       </div>)}
     </div>
     <details><summary className="cursor-pointer font-semibold">{t('루틴 가져오기')}</summary>
@@ -86,6 +88,19 @@ export function RoutineLibrary() {
       {share && <label className="block text-xs">{t('링크를 복사해 공유하세요.')}<textarea aria-label={t('공유 링크')} className={field} readOnly value={share} onFocus={e => e.target.select()} /></label>}
     </div>}
     {message && <p role="status" className="text-sm text-orange-600">{t(message)}</p>}
+    <ConfirmDialog
+      open={Boolean(deleteTargetId)}
+      title={t('이 루틴을 삭제하시겠습니까? 운동 기록은 유지됩니다.')}
+      confirmLabel={t('삭제')}
+      cancelLabel={t('취소')}
+      tone="danger"
+      onConfirm={() => {
+        const id = deleteTargetId;
+        setDeleteTargetId(null);
+        if (id) action(() => { deleteRoutine(id); if (preview?.id === id) setPreview(null); });
+      }}
+      onCancel={() => setDeleteTargetId(null)}
+    />
   </section>;
 }
 function historyReplace() { if (location.hash.startsWith('#routine=')) window.history.replaceState(null, '', location.pathname + location.search); }

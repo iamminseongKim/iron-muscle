@@ -6,6 +6,8 @@ import { displayExercise, t } from '../../i18n';
 import { getLanguage, useLanguage } from '../../i18n';
 import { BodyPartIcon } from '../common/BodyPartIcon';
 import { ConditionIcon } from '../common/ConditionIcon';
+import { showToast } from '../common/Toast';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Play, Pause, Plus, CheckCircle2, Clock, Dumbbell, Sparkles, X, Flame,
@@ -25,6 +27,7 @@ import { getRestAfterSets, startWorkoutSet, recordSetRevision, getSetProgress, c
 import { suggestNextSet } from '../../utils/adaptiveAnalysis';
 import { loadAdaptiveSettings, ADAPTIVE_SETTINGS_CHANGE } from '../../utils/adaptiveSettings';
 import { ExerciseGroupModal } from './ExerciseGroupModal';
+import { GroupRoundModal } from './GroupRoundModal';
 import { HoldToCompleteButton } from './HoldToCompleteButton';
 import { RepeatWorkoutPanel } from './RepeatWorkoutPanel';
 import { AiRoutineImportPanel } from './AiRoutineImportPanel';
@@ -68,9 +71,16 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     const current = loadActiveSession();
     if (!current) return;
     try { saveWithRecovery({ ...current, exercises: reorderWorkoutExercise(current.exercises, sourceId, targetId, placement) }, 'active'); }
-    catch (error) { alert(t((error as Error).message)); }
+    catch (error) { showToast(t((error as Error).message), 'error'); }
   });
   const [flowMessage, setFlowMessage] = useState('');
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description?: string;
+    confirmLabel: string;
+    tone?: 'primary' | 'danger';
+    onConfirm: () => void;
+  } | null>(null);
 
   useEffect(() => {
     const refresh = () => setSession(loadActiveSession());
@@ -90,6 +100,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
   const [isNotesModalOpen, setIsNotesModalOpen] = useState<boolean>(false);
   const [isRpeGuideOpen, setIsRpeGuideOpen] = useState<boolean>(false);
   const [groupModalTarget, setGroupModalTarget] = useState<WorkoutExercise | null>(null);
+  const [roundRunnerGroupId, setRoundRunnerGroupId] = useState<string | null>(null);
   const [isReorderModalOpen, setIsReorderModalOpen] = useState<boolean>(false);
   const [replacingExerciseItem, setReplacingExerciseItem] = useState<WorkoutExercise | null>(null);
 
@@ -285,12 +296,18 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     } catch (error) { setFlowMessage((error as Error).message); }
   };
 
-  // 운동 취소 (확인 팝업 후 초기화)
+  // 운동 취소 (확인 다이얼로그 후 초기화)
   const handleCancelWorkout = () => {
-    if (window.confirm(t('운동을 취소하시겠습니까? 기록은 복구함에서 30일간 복원할 수 있습니다.'))) {
-      try { if (session) removeSession(session.id, 'active'); }
-      catch (error) { alert(t((error as Error).message)); }
-    }
+    setConfirmState({
+      title: t('운동을 취소하시겠습니까? 기록은 복구함에서 30일간 복원할 수 있습니다.'),
+      confirmLabel: t('운동 취소'),
+      tone: 'danger',
+      onConfirm: () => {
+        setConfirmState(null);
+        try { if (session) removeSession(session.id, 'active'); }
+        catch (error) { showToast(t((error as Error).message), 'error'); }
+      },
+    });
   };
 
   // 총 운동 시간 보존 헬퍼 (세트 수정 시 1분대에서 리셋되는 치명적 버그 방지)
@@ -353,7 +370,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
         exercises,
       };
       try { saveReplacementWithRecovery(updated); }
-      catch (error) { alert(t((error as Error).message)); return; }
+      catch (error) { showToast(t((error as Error).message), 'error'); return; }
       setSession(updated);
       setReplacingExerciseItem(null);
       setIsAddModalOpen(false);
@@ -408,7 +425,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
       exercises: newExercises,
     };
     try { saveWithRecovery(updated, 'active'); }
-    catch (error) { alert(t((error as Error).message)); }
+    catch (error) { showToast(t((error as Error).message), 'error'); }
   };
 
   const handleDeleteExercise = (index: number) => {
@@ -420,7 +437,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
       exercises: newExercises,
     };
     try { saveWithRecovery(updated, 'active'); }
-    catch (error) { alert(t((error as Error).message)); }
+    catch (error) { showToast(t((error as Error).message), 'error'); }
   };
 
   // 종목 묶기 (슈퍼세트/컴파운드세트)
@@ -503,7 +520,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     const latest = loadActiveSession();
     if (!latest) return;
     const updated = startWorkoutSet(latest, exerciseId, setId);
-    try { saveWithRecovery(updated, 'active'); } catch (error) { alert(t((error as Error).message)); return; }
+    try { saveWithRecovery(updated, 'active'); } catch (error) { showToast(t((error as Error).message), 'error'); return; }
     setRestTimerState(prev => ({ ...prev, isOpen: false }));
   };
 
@@ -521,14 +538,8 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     setSuggestion(null);
   };
 
-  const handleCompleteWorkout = () => {
+  const finalizeCompleteWorkout = () => {
     if (!session) return;
-    if (session.exercises.length === 0) {
-      if (!window.confirm(t('등록된 운동 종목이 없습니다. 그래도 운동을 완료하시겠습니까?'))) {
-        return;
-      }
-    }
-
     const finalDuration = getLatestDuration();
 
     const finalSession: WorkoutSession = {
@@ -561,6 +572,23 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     setCompletion({ session: finalSession, history, healthMessage });
   };
 
+  const handleCompleteWorkout = () => {
+    if (!session) return;
+    if (session.exercises.length === 0) {
+      setConfirmState({
+        title: t('등록된 운동 종목이 없습니다. 그래도 운동을 완료하시겠습니까?'),
+        confirmLabel: t('운동 완료'),
+        tone: 'primary',
+        onConfirm: () => {
+          setConfirmState(null);
+          finalizeCompleteWorkout();
+        },
+      });
+      return;
+    }
+    finalizeCompleteWorkout();
+  };
+
   const savedCount = useMemo(() => loadSavedSessions().length, [session]);
 
   if (completion && !session) return <WorkoutCompleteSummary {...completion}
@@ -586,24 +614,21 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
             <Calendar size={13} className="text-accent" />
             {todayDateFormatted}
           </div>
-          <h2 className="text-2xl font-extrabold leading-tight text-[#24212B] dark:text-white">{t("오늘의 운동 시작하기")}</h2>
-          <p data-workout-subtitle className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">{t("오늘 운동할 부위를 선택하면 첫 운동 추가 시 해당 부위가 자동 추천됩니다.")}</p>
+          <h2 className="text-2xl font-extrabold leading-tight text-ink-primary">{t("오늘의 운동 시작하기")}</h2>
+          <p data-workout-subtitle className="text-xs leading-relaxed text-ink-secondary">{t("오늘 운동할 부위를 선택하면 첫 운동 추가 시 해당 부위가 자동 추천됩니다.")}</p>
         </div>
 
         {flowMessage && <p role="status" className="text-sm text-accent dark:text-accent-light">{t(flowMessage)}</p>}
-
-        <AdaptiveSessionPanel value={idleAdaptive} onChange={patch => setIdleAdaptive(prev => ({ ...prev, ...patch }))} />
-        <AiRoutineImportPanel onStart={handleImportedWorkout} />
 
         <div className="md:grid md:grid-cols-12 md:gap-8 items-start">
           {/* 좌측 패널 (목표 부위 선택 & 안내) */}
           <div className="space-y-4 md:col-span-6 lg:col-span-6 md:sticky md:top-16">
             {/* 1. 운동 부위 다중 선택 카드 */}
-        <div data-workout-target-card className="soft-surface p-4 bg-white dark:bg-[#1E1B24] space-y-3">
+        <div data-workout-target-card className="soft-surface p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#403A49] dark:text-gray-200 flex items-center gap-1.5">
+            <span className="text-xs font-bold text-ink-primary flex items-center gap-1.5">
               <Target size={14} className="text-accent" />{t("오늘의 목표 부위 (다중 선택)")}</span>
-            <span className="text-[11px] font-bold text-accent">
+            <span className="tds-num text-[11px] font-bold text-accent">
               {selectedPartIds.length}{t("개 선택됨")}</span>
           </div>
 
@@ -652,28 +677,26 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
             <ArrowRight size={20} />
           </button>
         </div>
-            {/* 안내 카드 & 샘플 데이터 옵션 */}
-        <div className="py-3 border-t border-[#E9E7EF] dark:border-white/10 text-center text-xs text-gray-500 space-y-1">
-          <p>
-            {t("저장된 운동 일지")}: <strong className="text-gray-700 dark:text-gray-300">{savedCount}</strong> · {t("기록 조회")} / {t("AI 분석 추출")}
-          </p>
-          {savedCount === 0 && (
+        {savedCount === 0 && (
+          <div className="py-3 border-t border-line-subtle text-center text-xs">
             <button
               type="button"
               onClick={() => {
                 loadSampleDataForDemo();
-                alert(t('체험용 샘플 운동 일지가 불러와졌습니다. [기록 조회] 탭에서 확인해 보세요!'));
-                window.location.reload();
+                showToast(t('체험용 샘플 운동 일지가 불러와졌습니다. [기록 조회] 탭에서 확인해 보세요!'), 'success');
+                setTimeout(() => window.location.reload(), 600);
               }}
-              className="text-accent hover:underline font-bold mt-1 inline-block"
+              className="text-accent hover:underline font-bold inline-block"
             >{t("체험용 샘플 기록 불러오기")}</button>
-          )}
-        </div>
+          </div>
+        )}
           </div>
 
-          {/* 우측 패널 (루틴 이름, 컨디션, 디로딩 & 시작 버튼) */}
+          {/* 우측 패널 (불러오기 · 세부 설정) */}
           <div className="space-y-4 md:col-span-6 lg:col-span-6 mt-4 md:mt-0">
         <RepeatWorkoutPanel onRepeat={handleRepeatWorkout} />
+        <AiRoutineImportPanel onStart={handleImportedWorkout} />
+        <AdaptiveSessionPanel value={idleAdaptive} onChange={patch => setIdleAdaptive(prev => ({ ...prev, ...patch }))} />
             {/* 2. 세션 설정 카드 (제목, 컨디션, 디로딩) */}
         <div className="soft-surface p-4 bg-white dark:bg-[#1E1B24] space-y-3.5">
           <div>
@@ -752,7 +775,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
 
   return (
     <div className="pb-32 max-w-lg md:max-w-6xl lg:max-w-7xl mx-auto px-4 space-y-4 animate-fade-in">
-      {canUndoReplacement(session) && <button className="text-sm text-accent underline" onClick={() => { try { undoReplacement(); } catch (error) { alert(t((error as Error).message)); } }}>{t('종목 교체 되돌리기')}</button>}
+      {canUndoReplacement(session) && <button className="text-sm text-accent underline" onClick={() => { try { undoReplacement(); } catch (error) { showToast(t((error as Error).message), 'error'); } }}>{t('종목 교체 되돌리기')}</button>}
       {session.exercises.length > 1 && <p id="workout-drag-help" className="text-[11px] text-gray-400">{t('카드를 길게 누른 채 위아래로 옮겨 순서를 바꾸세요.')}</p>}
       {drag && <div role="status" className="fixed z-[80] pointer-events-none rounded-2xl px-4 py-3 bg-accent text-white shadow-2xl text-sm font-bold max-w-[80vw]" style={{ left: Math.max(12, Math.min(innerWidth - 220, drag.x - 100)), top: Math.max(12, drag.y - 64) }}>{displayExercise(resolveRecordedExercise(session.exercises.find(ex => ex.id === drag.sourceId)!))}<span className="block text-[11px] font-normal opacity-80">{t('순서를 변경하는 중입니다.')} {drag.targetId && t('여기에 놓기')}</span></div>}
       <div className="md:grid md:grid-cols-12 md:gap-8 items-start">
@@ -839,14 +862,14 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
       </div>
 
       {/* 한 줄 진행 요약. 세부 통계는 필요한 때만 펼친다. */}
-      <div className="soft-surface bg-white dark:bg-[#1E1B24] overflow-hidden">
-        <button type="button" aria-label={t("운동 통계 상세")} aria-expanded={showSessionStats} onClick={() => setShowSessionStats(!showSessionStats)} className="w-full px-3 min-h-[40px] flex items-center justify-between gap-2 text-xs text-gray-500 dark:text-gray-400">
-          <span><strong className="text-[#1D1D1F] dark:text-white">{session.exercises.length}</strong> {t("종목")}</span>
-          <span><strong className="text-accent">{completedSetCount}/{sessionSets.length}</strong> {t("세트 완료")}</span>
-          <span className="flex items-center gap-1"><strong className="text-[#1D1D1F] dark:text-white">{totalVolume.toLocaleString()}</strong> kg <span aria-hidden="true">{showSessionStats ? '⌃' : '⌄'}</span></span>
+      <div className="tds-card overflow-hidden">
+        <button type="button" aria-label={t("운동 통계 상세")} aria-expanded={showSessionStats} onClick={() => setShowSessionStats(!showSessionStats)} className="tds-pressable w-full px-3.5 min-h-[44px] flex items-center justify-between gap-2 text-xs text-ink-secondary">
+          <span><strong className="tds-num text-ink-primary">{session.exercises.length}</strong> {t("종목")}</span>
+          <span><strong className="tds-num text-accent">{completedSetCount}/{sessionSets.length}</strong> {t("세트 완료")}</span>
+          <span className="flex items-center gap-1"><strong className="tds-num text-ink-primary">{totalVolume.toLocaleString()}</strong> kg <span aria-hidden="true">{showSessionStats ? '⌃' : '⌄'}</span></span>
         </button>
-        {showSessionStats && <div className="px-3 py-2 border-t border-black/5 dark:border-white/5 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400"><span>{t("총 횟수")} <strong>{totalReps}{t("회")}</strong></span><span>{t("평균 RPE")} <strong>{avgRpe || '-'}</strong></span></div>}
-        <div role="progressbar" aria-label={t("세트 완료율")} aria-valuemin={0} aria-valuemax={sessionSets.length || 1} aria-valuenow={completedSetCount} className="h-0.5 bg-black/5 dark:bg-white/5">
+        {showSessionStats && <div className="px-3.5 py-2.5 border-t border-line-subtle flex items-center justify-between text-xs text-ink-secondary"><span>{t("총 횟수")} <strong className="tds-num text-ink-primary">{totalReps}{t("회")}</strong></span><span>{t("평균 RPE")} <strong className="tds-num text-ink-primary">{avgRpe || '-'}</strong></span></div>}
+        <div role="progressbar" aria-label={t("세트 완료율")} aria-valuemin={0} aria-valuemax={sessionSets.length || 1} aria-valuenow={completedSetCount} className="h-1 bg-surface-muted">
           <div className="h-full bg-accent-bright transition-[width] duration-300" style={{width: `${sessionSets.length ? completedSetCount / sessionSets.length * 100 : 0}%`}} />
         </div>
       </div>
@@ -929,6 +952,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
               onOpenRpeGuide={() => setIsRpeGuideOpen(true)}
               onOpenGroupModal={() => setGroupModalTarget(item)}
               onUnlinkGroup={() => handleUnlinkExercise(item.id)}
+              onOpenRoundRunner={item.groupId ? () => setRoundRunnerGroupId(item.groupId || null) : undefined}
               onReplace={() => {
                 setReplacingExerciseItem(item);
                 setIsAddModalOpen(true);
@@ -1052,6 +1076,46 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
           onUnlinkExercise={handleUnlinkExercise}
         />
       )}
+
+      {roundRunnerGroupId && (
+        <GroupRoundModal
+          isOpen={Boolean(roundRunnerGroupId)}
+          groupExercises={session.exercises.filter((ex) => ex.groupId === roundRunnerGroupId)}
+          onClose={() => setRoundRunnerGroupId(null)}
+          onSaveRound={(updates) => {
+            const latest = loadActiveSession();
+            if (!latest) return;
+            const updateMap = new Map(updates.map((u) => [u.exerciseId, u.sets]));
+            const nextExercises = latest.exercises.map((ex) =>
+              updateMap.has(ex.id) ? { ...ex, sets: updateMap.get(ex.id)! } : ex
+            );
+            const updated: WorkoutSession = {
+              ...latest,
+              durationSeconds: getLatestDuration(),
+              exercises: nextExercises,
+            };
+            try {
+              saveWithRecovery(updated, 'active');
+            } catch (error) {
+              showToast(t((error as Error).message), 'error');
+            }
+          }}
+          onTriggerRest={(exName, setId, setNum, last, exId) =>
+            handleTriggerRestTimer(exName, setId, setNum, last, exId)
+          }
+        />
+      )}
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title || ''}
+        description={confirmState?.description}
+        confirmLabel={confirmState?.confirmLabel || t('확인')}
+        cancelLabel={t('취소')}
+        tone={confirmState?.tone}
+        onConfirm={() => confirmState?.onConfirm()}
+        onCancel={() => setConfirmState(null)}
+      />
     </div>
   );
 };

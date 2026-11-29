@@ -208,7 +208,7 @@ export const ExerciseExplorer: React.FC<ExerciseExplorerProps> = ({ onSelectForW
           {/* 검색 & 카테고리 필터 */}
           <div className="space-y-2 pt-1">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-gray-500 dark:text-gray-400">{t("운동 종목")} ({filteredExercises.length})</span>
+              <span className="tds-num text-xs font-bold text-ink-secondary">{t("운동 종목")} ({filteredExercises.length})</span>
               {(searchQuery || selectedCategory !== 'all' || selectedEquipment !== 'all' || activeMuscleFilter) && (
                 <button onClick={clearFilters} className="text-xs text-accent hover:underline">
                   {t("필터 초기화")}
@@ -224,7 +224,7 @@ export const ExerciseExplorer: React.FC<ExerciseExplorerProps> = ({ onSelectForW
             onChange={(e) => setSearchQuery(e.target.value)}
             aria-label={t("운동 종목 검색...")}
             placeholder={t("운동 종목 검색...")}
-            className="w-full bg-white dark:bg-[#1C1C1E] text-sm text-[#1D1D1F] dark:text-white placeholder-gray-400 rounded-2xl pl-10 pr-4 py-2.5 border border-black/5 dark:border-white/10 outline-none focus:border-accent shadow-xs transition"
+            className="w-full bg-surface-elevated text-sm text-ink-primary placeholder-ink-tertiary rounded-2xl pl-10 pr-4 py-2.5 border border-line-subtle outline-none focus:border-accent shadow-xs transition"
           />
         </div>
 
@@ -291,10 +291,10 @@ export const ExerciseExplorer: React.FC<ExerciseExplorerProps> = ({ onSelectForW
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }
               }}
-              className={`w-full text-left p-3.5 rounded-2xl transition-colors flex items-center justify-between ${
+              className={`tds-pressable w-full text-left p-3.5 rounded-[18px] transition-colors flex items-center justify-between ${
                 isCurrent
-                  ? 'bg-[var(--accent-soft)] dark:bg-[var(--accent-soft-dark)]'
-                  : 'bg-white dark:bg-[#1E1B24] hover:bg-[#F4F3F8] dark:hover:bg-[#2D2933]'
+                  ? 'bg-[var(--accent-soft)] dark:bg-[var(--accent-soft-dark)] border border-accent/25'
+                  : 'tds-card hover:bg-surface-base'
               }`}
             >
               <div>

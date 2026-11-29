@@ -23,6 +23,7 @@ import {
 } from '../../utils/gymStorage';
 import { Category, Exercise, POPULAR_MACHINE_BRANDS, WeightUnit } from '../../types/workout';
 import { CreateCustomExerciseModal } from '../workout/CreateCustomExerciseModal';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 interface GymEquipmentModalProps {
   isOpen: boolean;
@@ -109,12 +110,11 @@ export const GymEquipmentModal: React.FC<GymEquipmentModalProps> = ({
     }
   };
 
+  const [deleteGymTarget, setDeleteGymTarget] = useState<{ id: string; name: string } | null>(null);
+
   const handleRemoveGym = (gymId: string, gymName: string) => {
     if (gymState.gyms.length <= 1) return;
-    if (window.confirm(`'${gymName}' ${t('헬스장을 삭제하시겠습니까?')}`)) {
-      removeGym(gymId);
-      setGymState(loadGymState());
-    }
+    setDeleteGymTarget({ id: gymId, name: gymName });
   };
 
   const handleUpdateActiveGym = (updates: Partial<GymEquipmentProfile>) => {
@@ -598,6 +598,22 @@ export const GymEquipmentModal: React.FC<GymEquipmentModalProps> = ({
           onCreated={handleCustomCreated}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteGymTarget)}
+        title={deleteGymTarget ? `'${deleteGymTarget.name}' ${t('헬스장을 삭제하시겠습니까?')}` : ''}
+        confirmLabel={t('삭제')}
+        cancelLabel={t('취소')}
+        tone="danger"
+        onConfirm={() => {
+          if (deleteGymTarget) {
+            removeGym(deleteGymTarget.id);
+            setGymState(loadGymState());
+          }
+          setDeleteGymTarget(null);
+        }}
+        onCancel={() => setDeleteGymTarget(null)}
+      />
     </>
   );
 };

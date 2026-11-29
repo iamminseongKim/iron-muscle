@@ -7,6 +7,7 @@ import { saveCustomExercise, loadCustomExercises } from '../../utils/storage';
 import type { ImportedExerciseProposal } from '../../utils/aiRoutineImport';
 import { EXERCISES_DATABASE } from '../../data/exercises';
 import { normalizeSearch, getExerciseSearchFields } from '../../utils/exerciseSearch';
+import { showToast } from '../common/Toast';
 
 interface CreateCustomExerciseModalProps {
   isOpen: boolean;
@@ -138,7 +139,7 @@ export const CreateCustomExerciseModal: React.FC<CreateCustomExerciseModalProps>
     e.preventDefault();
     const cleanName = name.trim();
     if (!cleanName) {
-      alert(t('운동 종목 이름을 입력해 주세요.'));
+      showToast(t('운동 종목 이름을 입력해 주세요.'), 'warning');
       return;
     }
 
@@ -182,7 +183,7 @@ export const CreateCustomExerciseModal: React.FC<CreateCustomExerciseModalProps>
 
     if (!saveCustomExercise(newEx) || !loadCustomExercises().some(item => item.id === newEx.id)) {
       if (importReview) setMessage('종목을 저장하지 못했습니다. 저장 공간이나 브라우저 저장 권한을 확인한 뒤 다시 시도해 주세요.');
-      else alert(t('종목을 저장하지 못했습니다. 저장 공간이나 브라우저 저장 권한을 확인한 뒤 다시 시도해 주세요.'));
+      else showToast(t('종목을 저장하지 못했습니다. 저장 공간이나 브라우저 저장 권한을 확인한 뒤 다시 시도해 주세요.'), 'error');
       return;
     }
     onCreated(newEx);
