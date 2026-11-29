@@ -13,6 +13,7 @@ import { HEALTH_CHANGE, loadHealthPreferences, loadExportJobs, saveManualWeight,
 import { enableHealthFeature, healthPlatform, healthStatus, openHealthSettings, syncWeight, flushWorkoutExports } from '../../services/health/healthService';
 import { loadGymProfile, loadGymState, switchActiveGym, GYM_EQUIPMENT_CHANGE_EVENT, GymEquipmentProfile, MultiGymState } from '../../utils/gymStorage';
 import { GymEquipmentModal } from './GymEquipmentModal';
+import { checkExactAlarmStatus, openExactAlarmSettings } from '../../utils/restNotifications';
 import type { WeightUnit } from '../../types/workout';
 import packageJson from '../../../package.json';
 
@@ -23,6 +24,16 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
   const [gymState, setGymState] = useState<MultiGymState>(() => loadGymState());
   const [gymProfile, setGymProfile] = useState<GymEquipmentProfile>(() => loadGymProfile());
   const [isGymModalOpen, setIsGymModalOpen] = useState(false);
+  const [exactAlarmStatus, setExactAlarmStatus] = useState<'granted' | 'denied' | 'prompt'>('granted');
+
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') return;
+    const check = () => { void checkExactAlarmStatus().then(setExactAlarmStatus); };
+    check();
+    const onVis = () => { if (!document.hidden) check(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
   const [preferences, setPreferences] = useState(loadHealthPreferences);
   const [jobs, setJobs] = useState(loadExportJobs);
   const [available, setAvailable] = useState(false);
@@ -201,6 +212,25 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
       </div>
       <div className="flex justify-between items-center text-sm min-h-[44px]"><span className="font-medium text-ink-primary">{t('표시 무게 단위')}</span><button onClick={() => { onToggleWeightUnit(); setWeightInput(''); }} className="tds-pressable tds-num px-3.5 py-2 rounded-[12px] bg-surface-muted text-ink-primary font-semibold">{weightUnit}</button></div>
     </section>
+    {Capacitor.getPlatform() === 'android' && exactAlarmStatus !== 'granted' && (
+      <section className={section}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="font-bold text-ink-primary">{t('휴식 타이머 정시 알림')}</h3>
+            <p className="text-xs text-ink-secondary mt-1 leading-relaxed">
+              {t('정확한 알람 권한을 허용하면 잠금 화면에서도 지연 없이 바로 알림이 울립니다.')}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void openExactAlarmSettings()}
+            className="tds-pressable shrink-0 px-3.5 py-2 rounded-[12px] bg-accent text-white text-xs font-bold"
+          >
+            {t('허용하기')}
+          </button>
+        </div>
+      </section>
+    )}
     {Capacitor.getPlatform() === 'android' && <AppUpdates />}
     <RoutineLibrary />
     <details className={section}>
