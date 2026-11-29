@@ -14,6 +14,15 @@ import { enableHealthFeature, healthPlatform, healthStatus, openHealthSettings, 
 import { loadGymProfile, loadGymState, switchActiveGym, GYM_EQUIPMENT_CHANGE_EVENT, GymEquipmentProfile, MultiGymState } from '../../utils/gymStorage';
 import { GymEquipmentModal } from './GymEquipmentModal';
 import { checkExactAlarmStatus, openExactAlarmSettings } from '../../utils/restNotifications';
+import {
+  getSavedPushSubscription,
+  getWebPushConfig,
+  isWebPushSupported,
+  subscribeWebPush,
+  unsubscribeWebPush,
+  type WebPushConfig,
+} from '../../utils/webPush';
+import { showToast } from '../common/Toast';
 import type { WeightUnit } from '../../types/workout';
 import packageJson from '../../../package.json';
 
@@ -25,6 +34,14 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
   const [gymProfile, setGymProfile] = useState<GymEquipmentProfile>(() => loadGymProfile());
   const [isGymModalOpen, setIsGymModalOpen] = useState(false);
   const [exactAlarmStatus, setExactAlarmStatus] = useState<'granted' | 'denied' | 'prompt'>('granted');
+  const [webPushConfig, setWebPushConfig] = useState<WebPushConfig | null>(null);
+  const [webPushSubscribed, setWebPushSubscribed] = useState<boolean>(() => Boolean(getSavedPushSubscription()));
+  const [webPushBusy, setWebPushBusy] = useState(false);
+
+  useEffect(() => {
+    if (!isWebPushSupported()) return;
+    void getWebPushConfig().then(setWebPushConfig);
+  }, []);
 
   useEffect(() => {
     if (Capacitor.getPlatform() !== 'android') return;
@@ -212,6 +229,50 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
       </div>
       <div className="flex justify-between items-center text-sm min-h-[44px]"><span className="font-medium text-ink-primary">{t('표시 무게 단위')}</span><button onClick={() => { onToggleWeightUnit(); setWeightInput(''); }} className="tds-pressable tds-num px-3.5 py-2 rounded-[12px] bg-surface-muted text-ink-primary font-semibold">{weightUnit}</button></div>
     </section>
+    {Capacitor.getPlatform() === 'web' && isWebPushSupported() && (
+      <section className={section}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="font-bold text-ink-primary">{t('백그라운드 휴식 알림 (PWA 푸시)')}</h3>
+            <p className="text-xs text-ink-secondary mt-1 leading-relaxed">
+              {webPushConfig?.configured
+                ? t('홈 화면에 추가한 앱에서 잠금 화면으로도 휴식 종료 알림을 받을 수 있습니다.')
+                : t('Vercel 서버에 VAPID 키와 QStash 환경 변수가 설정되면 활성화됩니다.')}
+            </p>
+          </div>
+          {webPushConfig?.configured && webPushConfig.publicKey && (
+            <button
+              type="button"
+              disabled={webPushBusy}
+              onClick={() => void (async () => {
+                setWebPushBusy(true);
+                try {
+                  if (webPushSubscribed) {
+                    await unsubscribeWebPush();
+                    setWebPushSubscribed(false);
+                    showToast(t('백그라운드 푸시 알림이 꺼졌습니다.'), 'info');
+                  } else {
+                    const sub = await subscribeWebPush(webPushConfig.publicKey!);
+                    setWebPushSubscribed(Boolean(sub));
+                    showToast(
+                      sub ? t('백그라운드 푸시 알림이 켜졌습니다.') : t('브라우저 알림 권한을 허용해 주세요.'),
+                      sub ? 'success' : 'warning'
+                    );
+                  }
+                } finally {
+                  setWebPushBusy(false);
+                }
+              })()}
+              className={`tds-pressable shrink-0 px-3.5 py-2 rounded-[12px] text-xs font-bold ${
+                webPushSubscribed ? 'bg-surface-muted text-ink-primary' : 'bg-accent text-white'
+              }`}
+            >
+              {webPushSubscribed ? t('푸시 끄기') : t('푸시 켜기')}
+            </button>
+          )}
+        </div>
+      </section>
+    )}
     {Capacitor.getPlatform() === 'android' && exactAlarmStatus !== 'granted' && (
       <section className={section}>
         <div className="flex items-start justify-between gap-3">

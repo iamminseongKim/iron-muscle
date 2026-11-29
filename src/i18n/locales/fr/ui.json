@@ -1122,5 +1122,13 @@
   "파란색": "Bleu",
   "휴식 타이머 정시 알림": "Alertes exactes du minuteur",
   "정확한 알람 권한을 허용하면 잠금 화면에서도 지연 없이 바로 알림이 울립니다.": "Autorisez les alarmes exactes pour recevoir l’alerte sans délai sur l’écran verrouillé.",
-  "허용하기": "Autoriser"
+  "허용하기": "Autoriser",
+  "백그라운드 휴식 알림 (PWA 푸시)": "Alertes en arrière-plan (PWA Push)",
+  "홈 화면에 추가한 앱에서 잠금 화면으로도 휴식 종료 알림을 받을 수 있습니다.": "Recevez les alertes de fin de repos sur l’écran verrouillé depuis l’app installée.",
+  "Vercel 서버에 VAPID 키와 QStash 환경 변수가 설정되면 활성화됩니다.": "Activé dès que les clés VAPID et QStash sont configurées sur Vercel.",
+  "백그라운드 푸시 알림이 꺼졌습니다.": "Notifications push désactivées.",
+  "백그라운드 푸시 알림이 켜졌습니다.": "Notifications push activées.",
+  "브라우저 알림 권한을 허용해 주세요.": "Veuillez autoriser les notifications du navigateur.",
+  "푸시 끄기": "Désactiver",
+  "푸시 켜기": "Activer"
 }

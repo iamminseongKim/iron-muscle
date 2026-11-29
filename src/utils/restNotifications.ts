@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { loadAdaptiveSettings } from './adaptiveSettings';
+import { cancelServerRestPush, getSavedPushSubscription, scheduleServerRestPush } from './webPush';
 
 const id = 29001;
 let revision = 0;
@@ -46,12 +47,16 @@ export function scheduleRestNotification(at: number, title: string, body: string
   const result = queue.then(async () => {
     if (request !== revision || at <= Date.now()) return false;
     if (!Capacitor.isNativePlatform()) {
-      if (typeof window === 'undefined' || !('Notification' in window)) return false;
-      let perm = Notification.permission;
-      if (perm === 'default') {
-        try { perm = await Notification.requestPermission(); } catch { return false; }
+      const hasWebPush = Boolean(getSavedPushSubscription()?.endpoint);
+      if (hasWebPush) {
+        void scheduleServerRestPush(at, title, body);
       }
-      if (perm !== 'granted' || request !== revision || at <= Date.now()) return false;
+      if (typeof window === 'undefined' || !('Notification' in window)) return hasWebPush;
+      let perm = Notification.permission;
+      if (perm === 'default' && !hasWebPush) {
+        try { perm = await Notification.requestPermission(); } catch { return hasWebPush; }
+      }
+      if (perm !== 'granted' || request !== revision || at <= Date.now()) return hasWebPush;
       const delay = Math.max(0, at - Date.now());
       webTimer = setTimeout(() => {
         webTimer = null;
@@ -86,6 +91,9 @@ export function scheduleRestNotification(at: number, title: string, body: string
 export function cancelRestNotification() {
   ++revision;
   clearWebTimer();
+  if (!Capacitor.isNativePlatform()) {
+    void cancelServerRestPush();
+  }
   queue = queue.then(async () => {
     if (Capacitor.isNativePlatform()) await LocalNotifications.cancel({ notifications: [{ id }] });
   }).catch(() => {});

@@ -1,7 +1,7 @@
 {
   "name": "iron-muscle-tracker",
   "private": true,
-  "version": "3.49.4",
+  "version": "3.50.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -25,7 +25,8 @@
     "lucide-react": "^0.263.1",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "three": "^0.160.0"
+    "three": "^0.160.0",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.2.1",
