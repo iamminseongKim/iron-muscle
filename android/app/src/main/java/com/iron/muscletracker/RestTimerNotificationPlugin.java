@@ -1,0 +1,134 @@
+package com.iron.muscletracker;
+
+import android.Manifest;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+@CapacitorPlugin(name = "RestTimerNotification")
+public class RestTimerNotificationPlugin extends Plugin {
+    private static final String CHANNEL_ID = "rest-live-timer";
+    private static final int NOTIFICATION_ID = 29002;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private Runnable autoCancelRunnable;
+
+    private NotificationManager getNotificationManager() {
+        return (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+    }
+
+    private void ensureChannel(NotificationManager manager, String channelName) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel existing = manager.getNotificationChannel(CHANNEL_ID);
+            if (existing == null) {
+                NotificationChannel channel = new NotificationChannel(
+                    CHANNEL_ID,
+                    channelName,
+                    NotificationManager.IMPORTANCE_LOW
+                );
+                channel.setSound(null, null);
+                channel.enableVibration(false);
+                channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                manager.createNotificationChannel(channel);
+            }
+        }
+    }
+
+    private void clearScheduledCancel() {
+        if (autoCancelRunnable != null) {
+            handler.removeCallbacks(autoCancelRunnable);
+            autoCancelRunnable = null;
+        }
+    }
+
+    @PluginMethod
+    public void show(PluginCall call) {
+        long endAt = call.getDouble("endAt", 0.0).longValue();
+        String title = call.getString("title", "IRON MUSCLE");
+        String body = call.getString("body", "");
+
+        Context context = getContext();
+        NotificationManager manager = getNotificationManager();
+        if (manager == null) {
+            call.resolve();
+            return;
+        }
+
+        clearScheduledCancel();
+
+        long remainingMs = endAt - System.currentTimeMillis();
+        if (remainingMs <= 0) {
+            manager.cancel(NOTIFICATION_ID);
+            call.resolve();
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+                call.resolve();
+                return;
+            }
+        }
+
+        ensureChannel(manager, title);
+
+        Intent launchIntent = new Intent(context, MainActivity.class);
+        launchIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int pendingFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+            ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            : PendingIntent.FLAG_UPDATE_CURRENT;
+        PendingIntent pendingIntent = PendingIntent.getActivity(context, NOTIFICATION_ID, launchIntent, pendingFlags);
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(context.getApplicationInfo().icon)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(true)
+            .setWhen(endAt)
+            .setUsesChronometer(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setContentIntent(pendingIntent);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            builder.setChronometerCountDown(true);
+        }
+
+        manager.notify(NOTIFICATION_ID, builder.build());
+
+        autoCancelRunnable = () -> {
+            NotificationManager nm = getNotificationManager();
+            if (nm != null) {
+                nm.cancel(NOTIFICATION_ID);
+            }
+        };
+        handler.postDelayed(autoCancelRunnable, remainingMs);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void cancel(PluginCall call) {
+        clearScheduledCancel();
+        NotificationManager manager = getNotificationManager();
+        if (manager != null) {
+            manager.cancel(NOTIFICATION_ID);
+        }
+        call.resolve();
+    }
+}
