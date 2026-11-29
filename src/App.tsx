@@ -242,7 +242,7 @@ export const App: React.FC = () => {
       {/* 하단 탭 네비게이션 */}
       <TabNavigation activeTab={activeTab} onTabChange={setActiveTab} />
       <ToastViewport />
-      <FeatureGuideModal open={isGuideOpen} onClose={() => setIsGuideOpen(false)} />
+      <FeatureGuideModal open={isGuideOpen} onClose={() => setIsGuideOpen(false)} onSelectTab={setActiveTab} />
       </div>
       {isTouchLocked && (
         <div ref={lockRef} role="dialog" aria-modal="true" aria-labelledby="touch-lock-title"

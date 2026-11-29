@@ -232,7 +232,7 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
         </p>
       </div>
     </section>
-    <section className={section}>
+    <section data-guide-my-settings className={section}>
       <h3 className="font-bold flex items-center gap-2"><Settings size={18}/>{t('앱 설정')}</h3>
       <div className="flex justify-between items-center text-sm min-h-[44px]"><span className="font-medium text-ink-primary">{t('테마')}</span><button onClick={onToggleTheme} className="tds-pressable px-3.5 py-2 rounded-[12px] bg-surface-muted text-ink-primary font-semibold">{t(isDark ? '다크' : '라이트')}</button></div>
       <div className="flex justify-between items-center gap-3 text-sm min-h-[44px]">
