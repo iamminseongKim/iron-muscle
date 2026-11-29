@@ -1,18 +1,38 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { openHealthSettings } from '../services/health/healthService';
 import { loadAdaptiveSettings } from './adaptiveSettings';
 import { cancelServerRestPush, getSavedPushSubscription, scheduleServerRestPush } from './webPush';
 
 type RestTimerNotificationBridge = {
   show(opts: { endAt: number; title: string; body: string }): Promise<void>;
   cancel(): Promise<void>;
-  checkExactAlarm?(): Promise<{ granted?: boolean }>;
-  openExactAlarmSettings?(): Promise<void>;
+  checkExactAlarm(): Promise<{ granted: boolean }>;
+  openExactAlarmSettings(): Promise<void>;
+  openNotificationSettings(): Promise<void>;
 };
 
-function getRestTimerNotificationPlugin(): RestTimerNotificationBridge | undefined {
-  return (Capacitor as unknown as { Plugins?: { RestTimerNotification?: RestTimerNotificationBridge } })
-    .Plugins?.RestTimerNotification;
+const restTimer = registerPlugin<RestTimerNotificationBridge>('RestTimerNotification');
+export type NotificationAccess = 'granted' | 'denied' | 'prompt' | 'unknown';
+
+export async function checkRestNotificationPermission(): Promise<NotificationAccess> {
+  try {
+    const { display } = await LocalNotifications.checkPermissions();
+    return display === 'prompt-with-rationale' ? 'prompt' : display;
+  } catch {
+    return 'unknown';
+  }
+}
+
+export async function enableRestNotifications(): Promise<void> {
+  const status = await checkRestNotificationPermission();
+  if (status === 'prompt') {
+    await LocalNotifications.requestPermissions();
+    return;
+  }
+  if (Capacitor.getPlatform() === 'android') await restTimer.openNotificationSettings();
+  // On iOS the existing health bridge opens UIApplication.openSettingsURLString.
+  else if (Capacitor.getPlatform() === 'ios') await openHealthSettings();
 }
 
 const id = 29001;
@@ -27,25 +47,19 @@ function clearWebTimer() {
   }
 }
 
-export async function checkExactAlarmStatus(): Promise<'granted' | 'denied' | 'prompt'> {
+export async function checkExactAlarmStatus(): Promise<NotificationAccess> {
   if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return 'granted';
   try {
-    const plugin = getRestTimerNotificationPlugin();
-    if (plugin?.checkExactAlarm) {
-      const res = await plugin.checkExactAlarm();
-      return res.granted === false ? 'denied' : 'granted';
-    }
-    return 'granted';
+    const { granted } = await restTimer.checkExactAlarm();
+    return granted === true ? 'granted' : granted === false ? 'denied' : 'unknown';
   } catch {
-    return 'granted';
+    return 'unknown';
   }
 }
 
 export async function openExactAlarmSettings(): Promise<void> {
   if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
-  try {
-    await getRestTimerNotificationPlugin()?.openExactAlarmSettings?.();
-  } catch {}
+  await restTimer.openExactAlarmSettings();
 }
 
 /** Serialize native operations so a late permission response cannot restore a cancelled alarm. */
@@ -84,7 +98,7 @@ export function scheduleRestNotification(at: number, title: string, body: string
       await LocalNotifications.createChannel({ id: channelId, name: title, importance: 5,
         visibility: 1,
         vibration: settings.vibration, sound: settings.sound ? 'rest_complete.wav' : 'rest_silent.wav' });
-      void getRestTimerNotificationPlugin()?.show({ endAt: at, title, body }).catch(() => {});
+      await restTimer.show({ endAt: at, title, body }).catch(() => {});
     }
     if (request !== revision || at <= Date.now()) return false;
     await LocalNotifications.schedule({ notifications: [{ id, title, body,
@@ -107,7 +121,7 @@ export function cancelRestNotification() {
     if (Capacitor.isNativePlatform()) {
       await LocalNotifications.cancel({ notifications: [{ id }] });
       if (Capacitor.getPlatform() === 'android') {
-        await getRestTimerNotificationPlugin()?.cancel().catch(() => {});
+        await restTimer.cancel().catch(() => {});
       }
     }
   }).catch(() => {});

@@ -102,19 +102,30 @@ globalThis.__restNativeMock = {
   cancel: async () => events.push('cancel'),
   checkPermissions: async () => ({ display: 'prompt' }),
   requestPermissions: () => new Promise(resolve => { permissionResolve = resolve; }),
-  createChannel: async () => events.push('channel'),
+  createChannel: async options => { globalThis.__lastRestChannel = options; events.push('channel'); },
   schedule: async options => events.push(options.notifications[0]),
+};
+globalThis.__restBridges = {
+  RestTimerNotification: {
+    checkExactAlarm: async () => ({ granted: false }),
+    openExactAlarmSettings: async () => events.push('exact-settings'),
+    openNotificationSettings: async () => events.push('notification-settings'),
+    show: async () => events.push('live'),
+    cancel: async () => {},
+  },
+  IronHealth: { openSettings: async () => events.push('ios-settings') },
 };
 const notificationsBundle = await build({
   entryPoints: ['src/utils/restNotifications.ts'], bundle: true, write: false, format: 'esm', platform: 'node',
   plugins: [{ name: 'native-mock', setup(builder) {
     builder.onResolve({ filter: /^@capacitor\// }, args => ({ path: args.path, namespace: 'mock' }));
     builder.onLoad({ filter: /.*/, namespace: 'mock' }, args => ({ contents: args.path.endsWith('/core')
-      ? 'export const Capacitor = {isNativePlatform: () => true, getPlatform: () => "android"};'
+      ? 'export const Capacitor = {isNativePlatform: () => true, getPlatform: () => globalThis.__restPlatform ?? "android"}; export const registerPlugin = name => globalThis.__restBridges[name];'
       : 'export const LocalNotifications = globalThis.__restNativeMock;' }));
   } }],
 });
-const { scheduleRestNotification, cancelRestNotification } = await import(`data:text/javascript;base64,${Buffer.from(notificationsBundle.outputFiles[0].text).toString('base64')}`);
+const { scheduleRestNotification, cancelRestNotification, checkExactAlarmStatus, checkRestNotificationPermission, enableRestNotifications, openExactAlarmSettings } = await import(`data:text/javascript;base64,${Buffer.from(notificationsBundle.outputFiles[0].text).toString('base64')}`);
+assert.equal(await checkExactAlarmStatus(), 'denied', 'A denied native exact-alarm permission must not be reported as granted');
 const pending = scheduleRestNotification(Date.now() + 90000, 'Rest', 'Next set');
 await new Promise(resolve => setImmediate(resolve));
 cancelRestNotification();
@@ -129,5 +140,55 @@ assert.equal(events.at(-1).body, 'Next set');
 cancelRestNotification();
 await new Promise(resolve => setImmediate(resolve));
 assert.equal(events.at(-1), 'cancel');
+// Native bridge failures stay visible instead of silently becoming "allowed".
+globalThis.__restBridges.RestTimerNotification.checkExactAlarm = async () => { throw Error('missing native method'); };
+assert.equal(await checkExactAlarmStatus(), 'unknown');
+await openExactAlarmSettings();
+assert.equal(events.at(-1), 'exact-settings');
+globalThis.__restNativeMock.checkPermissions = async () => ({ display: 'denied' });
+await enableRestNotifications();
+assert.equal(events.at(-1), 'notification-settings');
+globalThis.__restPlatform = 'ios';
+assert.equal(await checkExactAlarmStatus(), 'granted');
+assert.equal(await checkRestNotificationPermission(), 'denied');
+await enableRestNotifications();
+assert.equal(events.at(-1), 'ios-settings', 'Denied iOS permission must open app settings');
+const countBeforeDeniedSchedule = events.length;
+assert.equal(await scheduleRestNotification(Date.now() + 90000, 'Rest', 'Next set'), false);
+assert.deepEqual(events.slice(countBeforeDeniedSchedule), ['cancel']);
+globalThis.__restNativeMock.checkPermissions = async () => ({ display: 'prompt' });
+globalThis.__restNativeMock.requestPermissions = async () => {
+  events.push('request-permission');
+  return { display: 'granted' };
+};
+await enableRestNotifications();
+assert.equal(events.at(-1), 'request-permission');
+globalThis.__restNativeMock.checkPermissions = async () => ({ display: 'granted' });
+const countBeforeIosSchedule = events.length;
+assert.equal(await scheduleRestNotification(Date.now() + 90000, 'Rest iOS', 'Next set'), true);
+assert.equal(events.at(-1).title, 'Rest iOS');
+assert.equal(events.at(-1).sound, 'default');
+assert.equal(events.slice(countBeforeIosSchedule).includes('channel'), false, 'iOS must not use Android channels');
+assert.equal(events.slice(countBeforeIosSchedule).includes('live'), false, 'iOS must not call the Android-only bridge');
+cancelRestNotification();
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(events.at(-1), 'cancel');
+// Sound and vibration preferences also apply to background notifications.
+globalThis.localStorage = { getItem: () => JSON.stringify({ sound: false, vibration: false }) };
+assert.equal(await scheduleRestNotification(Date.now() + 90000, 'Silent iOS', 'Next set'), true);
+assert.equal('sound' in events.at(-1), false);
+globalThis.__restPlatform = 'android';
+assert.equal(await scheduleRestNotification(Date.now() + 90000, 'Silent Android', 'Next set'), true);
+assert.equal(globalThis.__lastRestChannel.id, 'rest-complete-s0-v0');
+assert.equal(globalThis.__lastRestChannel.sound, 'rest_silent.wav');
+assert.equal(globalThis.__lastRestChannel.vibration, false);
+cancelRestNotification();
+await new Promise(resolve => setImmediate(resolve));
+delete globalThis.localStorage;
+delete globalThis.__lastRestChannel;
+globalThis.__restNativeMock.checkPermissions = async () => { throw Error('bridge unavailable'); };
+assert.equal(await checkRestNotificationPermission(), 'unknown');
+delete globalThis.__restPlatform;
+delete globalThis.__restBridges;
 delete globalThis.__restNativeMock;
 console.log('Production rest clock and notification cancellation race checks passed.');

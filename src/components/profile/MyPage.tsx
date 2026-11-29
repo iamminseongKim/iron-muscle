@@ -13,7 +13,7 @@ import { HEALTH_CHANGE, loadHealthPreferences, loadExportJobs, saveManualWeight,
 import { enableHealthFeature, healthPlatform, healthStatus, openHealthSettings, syncWeight, flushWorkoutExports } from '../../services/health/healthService';
 import { loadGymProfile, loadGymState, switchActiveGym, GYM_EQUIPMENT_CHANGE_EVENT, GymEquipmentProfile, MultiGymState } from '../../utils/gymStorage';
 import { GymEquipmentModal } from './GymEquipmentModal';
-import { checkExactAlarmStatus, openExactAlarmSettings } from '../../utils/restNotifications';
+import { checkExactAlarmStatus, openExactAlarmSettings, checkRestNotificationPermission, enableRestNotifications, type NotificationAccess } from '../../utils/restNotifications';
 import {
   getSavedPushSubscription,
   getWebPushConfig,
@@ -33,7 +33,9 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
   const [gymState, setGymState] = useState<MultiGymState>(() => loadGymState());
   const [gymProfile, setGymProfile] = useState<GymEquipmentProfile>(() => loadGymProfile());
   const [isGymModalOpen, setIsGymModalOpen] = useState(false);
-  const [exactAlarmStatus, setExactAlarmStatus] = useState<'granted' | 'denied' | 'prompt'>('granted');
+  const [exactAlarmStatus, setExactAlarmStatus] = useState<NotificationAccess>('unknown');
+  const [notificationPermission, setNotificationPermission] = useState<NotificationAccess>('unknown');
+  const [notificationBusy, setNotificationBusy] = useState(false);
   const [webPushConfig, setWebPushConfig] = useState<WebPushConfig | null>(null);
   const [webPushSubscribed, setWebPushSubscribed] = useState<boolean>(() => Boolean(getSavedPushSubscription()));
   const [webPushBusy, setWebPushBusy] = useState(false);
@@ -44,12 +46,18 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
   }, []);
 
   useEffect(() => {
-    if (Capacitor.getPlatform() !== 'android') return;
-    const check = () => { void checkExactAlarmStatus().then(setExactAlarmStatus); };
+    if (!Capacitor.isNativePlatform()) return;
+    let active = true;
+    const check = () => {
+      void Promise.all([checkRestNotificationPermission(), checkExactAlarmStatus()]).then(([permission, exact]) => {
+        if (active) { setNotificationPermission(permission); setExactAlarmStatus(exact); }
+      });
+    };
     check();
     const onVis = () => { if (!document.hidden) check(); };
     document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
+    window.addEventListener('focus', check);
+    return () => { active = false; document.removeEventListener('visibilitychange', onVis); window.removeEventListener('focus', check); };
   }, []);
   const [preferences, setPreferences] = useState(loadHealthPreferences);
   const [jobs, setJobs] = useState(loadExportJobs);
@@ -92,6 +100,16 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
       setMessage(feature === 'autoWeight' ? (imported ? '체중을 가져왔습니다.' : '최근 29일의 체중을 확인할 수 없습니다. 건강 앱의 데이터와 읽기 권한을 확인하세요.') : '앞으로 완료하는 운동을 건강 앱으로 보냅니다.');
     }
   });
+  const updateNotificationAccess = async (enable: () => Promise<void>) => {
+    setNotificationBusy(true);
+    try {
+      await enable();
+      setNotificationPermission(await checkRestNotificationPermission());
+      setExactAlarmStatus(await checkExactAlarmStatus());
+    } catch {
+      showToast(t('알림 설정을 열 수 없습니다. 시스템 설정에서 앱 알림 권한을 확인해 주세요.'));
+    } finally { setNotificationBusy(false); }
+  };
   const pending = jobs.filter(j => j.state !== 'sent').length;
   const lastSent = jobs.filter(j => j.state === 'sent').sort((a,b) => b.updatedAt.localeCompare(a.updatedAt))[0];
   const section = 'tds-card p-5 space-y-4';
@@ -110,23 +128,18 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
       <LanguageSettings />
     </section>
     <AdaptiveSettings />
-    {Capacitor.getPlatform() === 'android' && exactAlarmStatus !== 'granted' && (
+    {Capacitor.isNativePlatform() && (
       <section className={section}>
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="font-bold text-ink-primary">{t('휴식 타이머 정시 알림')}</h3>
-            <p className="text-xs text-ink-secondary mt-1 leading-relaxed">
-              {t('정확한 알람 권한을 허용하면 잠금 화면에서도 지연 없이 바로 알림이 울립니다.')}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void openExactAlarmSettings()}
-            className="tds-pressable shrink-0 px-3.5 py-2 rounded-[12px] bg-accent text-white text-xs font-bold"
-          >
-            {t('허용하기')}
-          </button>
+        <h3 className="font-bold text-ink-primary">{t('휴식 타이머 정시 알림')}</h3>
+        <p className="text-xs text-ink-secondary leading-relaxed">{t('휴식 완료 알림은 시스템 알림으로 전달됩니다. 무음 모드, 집중 모드 및 배터리 설정에 따라 소리나 전달이 제한될 수 있습니다.')}</p>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm">{t('알림 권한')} · {t(notificationPermission === 'granted' ? '허용됨' : notificationPermission === 'unknown' ? '확인할 수 없음' : '허용 필요')}</span>
+          {notificationPermission !== 'granted' && <button type="button" disabled={notificationBusy} className={button} onClick={() => void updateNotificationAccess(enableRestNotifications)}>{t('허용하기')}</button>}
         </div>
+        {Capacitor.getPlatform() === 'android' && <div className="flex items-center justify-between gap-3">
+          <span className="text-sm">{t('알람 및 리마인더')} · {t(exactAlarmStatus === 'granted' ? '허용됨' : exactAlarmStatus === 'unknown' ? '확인할 수 없음' : '허용 필요')}</span>
+          {exactAlarmStatus !== 'granted' && <button type="button" disabled={notificationBusy} className={button} onClick={() => void updateNotificationAccess(openExactAlarmSettings)}>{t('허용하기')}</button>}
+        </div>}
       </section>
     )}
     <section className={section}>
