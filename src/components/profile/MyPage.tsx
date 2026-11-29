@@ -17,7 +17,7 @@ import type { WeightUnit } from '../../types/workout';
 import packageJson from '../../../package.json';
 
 export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange, weightUnit, onToggleWeightUnit }: {
-  isDark: boolean; onToggleTheme: () => void; accentTheme: 'green' | 'purple'; onAccentThemeChange: (theme: 'green' | 'purple') => void;
+  isDark: boolean; onToggleTheme: () => void; accentTheme: 'blue' | 'green' | 'purple'; onAccentThemeChange: (theme: 'blue' | 'green' | 'purple') => void;
   weightUnit: WeightUnit; onToggleWeightUnit: () => void;
 }) {
   const [gymState, setGymState] = useState<MultiGymState>(() => loadGymState());
@@ -191,11 +191,11 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
       <div className="flex justify-between items-center gap-3 text-sm min-h-[44px]">
         <span className="font-medium text-ink-primary">{t('강조 색상')}</span>
         <div className="flex gap-2" role="group" aria-label={t('강조 색상')}>
-          {(['green', 'purple'] as const).map(theme => <button key={theme} type="button" aria-pressed={accentTheme === theme}
+          {(['blue', 'green', 'purple'] as const).map(theme => <button key={theme} type="button" aria-pressed={accentTheme === theme}
             onClick={() => onAccentThemeChange(theme)}
             className={`tds-pressable flex items-center gap-2 rounded-[12px] px-3 py-2 font-semibold border transition ${accentTheme === theme ? 'border-accent bg-accent/10 text-accent' : 'border-transparent bg-surface-muted text-ink-secondary'}`}>
-            <span className={`h-3 w-3 rounded-full ${theme === 'green' ? 'bg-[#0F766E]' : 'bg-[#6D28D9]'}`} aria-hidden="true" />
-            {t(theme === 'green' ? '초록색' : '보라색')}
+            <span className={`h-3 w-3 rounded-full ${theme === 'blue' ? 'bg-[#3182F6]' : theme === 'green' ? 'bg-[#0F766E]' : 'bg-[#6D28D9]'}`} aria-hidden="true" />
+            {t(theme === 'blue' ? '파란색' : theme === 'green' ? '초록색' : '보라색')}
           </button>)}
         </div>
       </div>

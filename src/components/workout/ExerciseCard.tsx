@@ -205,13 +205,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
   const isGrouped = Boolean(exerciseItem.groupId);
 
   return (
-    <div id={`exercise-${exerciseItem.id}`} className={`scroll-mt-24 bg-white dark:bg-[#1E1B24] rounded-2xl border border-black/8 dark:border-white/10 shadow-xs hover:shadow-sm overflow-hidden transition-all ${
-      isGrouped
-        ? exerciseItem.groupType === 'superset'
-          ? 'border-l-4 border-l-accent-strong'
-          : 'border-l-4 border-l-[#F47750]'
-        : ''
-    }`}>
+    <div id={`exercise-${exerciseItem.id}`} className="scroll-mt-24 tds-card overflow-hidden transition-all">
       {/* 묶음(슈퍼세트/컴파운드세트) 상단 배너 */}
       {isGrouped && (
         <div className={`px-4 py-1.5 flex items-center justify-between text-xs font-black text-white ${
@@ -661,27 +655,27 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
       )}
 
       {/* Set Header */}
-      <button type="button" onClick={() => setShowQuickSets(v => !v)} aria-expanded={showQuickSets} className="m-2 px-3 py-2 rounded-lg text-xs font-bold text-accent bg-accent/10 flex items-center gap-1"><Zap size={14} />{t("세트 퀵 설정")}</button>
+      <div className="px-3.5 pt-2.5 pb-1 flex items-center justify-between">
+        <button type="button" onClick={() => setShowQuickSets(v => !v)} aria-expanded={showQuickSets} className="tds-pressable px-3 py-1.5 rounded-full text-xs font-bold text-accent bg-accent/10 flex items-center gap-1"><Zap size={13} />{t("세트 퀵 설정")}</button>
+      </div>
       {showQuickSets && <QuickSetEditor key={currentUnit} item={exerciseItem} unit={currentUnit} onApply={onUpdate} onClose={() => setShowQuickSets(false)} />}
-      <div className="px-[15px] py-1 flex items-center gap-1.5 text-[11px] font-bold text-gray-400 border-b border-black/5 dark:border-white/5">
-        <span className="w-6 shrink-0 text-center">{t("세트")}</span>
-        <span className="hidden min-[380px]:block w-12 shrink-0 text-center">{t("이전")}</span>
+      <div className="px-4 py-1.5 flex items-center gap-2 text-[11px] font-semibold text-ink-tertiary border-b border-line-subtle">
+        <span className="w-7 shrink-0 text-center">{t("세트")}</span>
         <button
           type="button"
           onClick={handleToggleExerciseUnit}
-          className="flex-1 text-center font-bold text-gray-500 dark:text-gray-400 hover:opacity-80 transition flex items-center justify-center gap-1"
+          className="flex-1 text-center font-semibold text-ink-secondary hover:opacity-80 transition flex items-center justify-center gap-1"
           title={t("클릭하여 이 종목의 중량 단위(kg ⇋ lb) 즉시 전환")}
         >
           <span>{isAssisted ? `${t("보조 무게")} (-${currentUnit})` : `${t("무게")} (${currentUnit})`}</span>
-
         </button>
-        <span className="flex-1 text-center font-bold">{t("횟수")}</span>
-        <span className="w-20 shrink-0 text-center">{t("진행")}</span>
-        <span className="w-7 shrink-0 text-center">{t("옵션")}</span>
+        <span className="flex-1 text-center">{t("횟수")}</span>
+        <span className="w-20 shrink-0" aria-hidden="true" />
+        <span className="w-7 shrink-0" aria-hidden="true" />
       </div>
 
       {/* Sets List */}
-      <div className="px-1.5 pb-1 bg-white dark:bg-[#1C1C1E]">
+      <div className="px-2 pb-2 bg-surface-elevated">
         {exerciseItem.sets.map((set, idx) => (
           <SetRow
             key={set.id}
@@ -705,13 +699,12 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
           />
         ))}
 
-        <label className="block text-xs text-gray-500 px-3 py-2">{t('중량 증가 단위')} ({currentUnit})<input aria-label={t('중량 증가 단위')} type="number" min="0.1" step="0.5" value={exerciseItem.weightIncrement ?? (currentUnit === 'lbs' ? 5 : 2.5)} className="ml-2 rounded-lg p-2 w-20 bg-black/5 dark:bg-white/10" onChange={e => { const increment = Number(e.target.value); if (increment > 0 && Number.isFinite(increment)) onUpdate({ ...exerciseItem, weightIncrement: increment }); }} /></label>
       <ExerciseFeedbackPanel value={exerciseItem.feedback} onChange={feedback => onUpdate({ ...exerciseItem, feedback })} />
         {/* Add Set Button */}
         <button
           type="button"
           onClick={handleAddSet}
-          className="w-full py-1.5 mt-0.5 bg-white dark:bg-[#1C1C1E] hover:bg-gray-50 dark:hover:bg-[#252528] text-xs font-bold text-accent rounded-lg flex items-center justify-center gap-1 transition active:scale-98"
+          className="tds-pressable w-full py-2.5 mt-1 bg-surface-muted hover:opacity-90 text-xs font-bold text-ink-secondary rounded-[14px] flex items-center justify-center gap-1"
         >
           <Plus size={14} />
           <span>{t("세트 추가")}</span>

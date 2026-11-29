@@ -166,9 +166,13 @@ export const App: React.FC = () => {
     setIsDark((prev) => !prev);
   };
 
-  const [accentTheme, setAccentTheme] = useState<'green' | 'purple'>(() => {
-    try { return localStorage.getItem('iron_accent_theme') === 'green' ? 'green' : 'purple'; }
-    catch { return 'purple'; }
+  const [accentTheme, setAccentTheme] = useState<'blue' | 'green' | 'purple'>(() => {
+    try {
+      const saved = localStorage.getItem('iron_accent_theme');
+      return saved === 'green' || saved === 'purple' ? saved : 'blue';
+    } catch {
+      return 'blue';
+    }
   });
 
   useLayoutEffect(() => {

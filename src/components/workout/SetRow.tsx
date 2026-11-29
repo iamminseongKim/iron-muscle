@@ -212,10 +212,8 @@ export const SetRow: React.FC<SetRowProps> = ({
 
   return (
     <>
-      <div data-workout-set={set.id} className={`px-2 py-1 transition-colors border-b border-black/5 dark:border-white/5 ${
-        set.completed
-          ? 'bg-[var(--accent-soft)] dark:bg-[var(--accent-soft-dark)]'
-          : 'bg-transparent'
+      <div data-workout-set={set.id} className={`px-2 py-2 transition-colors border-b border-line-subtle last:border-b-0 ${
+        set.completed ? 'bg-transparent' : 'bg-transparent'
       }`}>
         {!set.completed && set.weightNeedsConfirmation && <p role="status" className="py-1 text-xs text-amber-600 dark:text-amber-400">{t('새 기구의 중량을 확인하세요.')}{set.previousWeight !== undefined && ` (${set.previousWeight}${weightUnit})`}</p>}
         {(progress.kind === 'active' || set.setType && set.setType !== 'UNSPECIFIED' || set.targetRpe !== undefined || set.plannedTempo || set.targetRir !== undefined || set.plannedRepRange || set.completed) && <div className="flex flex-wrap items-center justify-between gap-1 py-1 text-[11px]">
@@ -225,17 +223,17 @@ export const SetRow: React.FC<SetRowProps> = ({
             set.setType && set.setType !== 'UNSPECIFIED' ? t(SET_TYPE_LABELS[set.setType]) : null,
             set.targetRir !== undefined ? `${t('목표 RIR')} ${set.targetRir}` : null,
             set.plannedRepRange ? `${t('반복 범위')} ${set.plannedRepRange.min}-${set.plannedRepRange.max}` : null,
-            set.completed ? `RPE ${(set.provenance === 'recorded' || set.rpeSource === 'recorded') ? set.rpe ?? t('미기록') : t('출처 불명 기록')}` : null,
+            set.completed && (set.provenance === 'recorded' || set.rpeSource === 'recorded') && set.rpe != null ? `RPE ${set.rpe}` : null,
           ].filter(Boolean).join(' · ')}</span>
             {set.targetRpe !== undefined && <span data-target-rpe className="rounded-md bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 font-bold text-amber-800 dark:text-amber-200">{t('목표 RPE')} {set.targetRpe}</span>}
             {set.plannedTempo && <span data-target-tempo className="rounded-md bg-cyan-50 dark:bg-cyan-950/40 px-1.5 py-0.5 font-bold text-cyan-800 dark:text-cyan-200">{t('목표 템포')} {set.plannedTempo.eccentric}-{set.plannedTempo.pause}-{set.plannedTempo.concentric}{t('초')}</span>}
           {set.completed && <button type="button" className="min-h-[36px] px-2 text-accent" onClick={() => { setFeedbackAt(null); setFeedbackOpen(true); }}>{t('기록 수정')}</button>}
         </div>}
-        {/* Line 1: Core Inputs (Set #, Previous Record, Weight, Reps, Complete Check) */}
-        <div className="flex items-center gap-1.5">
+        {/* Line 1: Core Inputs (Set #, Weight, Reps, Complete Check) */}
+        <div className="flex items-center gap-2">
           {/* 세트 번호 및 편측(L/R) 선택 */}
-          <div className="w-6 shrink-0 flex flex-col items-center justify-center">
-            <span className="text-xs font-black text-gray-500 dark:text-gray-400">#{index + 1}</span>
+          <div className="w-7 shrink-0 flex flex-col items-center justify-center">
+            <span className={`tds-num text-xs font-bold ${set.completed ? 'text-accent' : 'text-ink-tertiary'}`}>#{index + 1}</span>
             {executionMode === 'unilateral' && (
               <button
                 type="button"
@@ -251,17 +249,6 @@ export const SetRow: React.FC<SetRowProps> = ({
               >
                 {set.side === 'left' ? t('좌') : set.side === 'right' ? t('우') : t('양')}
               </button>
-            )}
-          </div>
-
-          {/* 지난번 기록 대조 */}
-          <div className="hidden min-[380px]:block w-12 shrink-0 text-center">
-            {set.previousWeight !== undefined && set.previousReps !== undefined ? (
-              <span className="text-[11px] font-mono font-bold text-gray-400 whitespace-nowrap block">
-                {set.previousWeight}k × {set.previousReps}
-              </span>
-            ) : (
-              <span className="text-[11px] text-gray-300 dark:text-gray-600 block">-</span>
             )}
           </div>
 

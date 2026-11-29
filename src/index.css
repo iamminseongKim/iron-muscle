@@ -23,7 +23,7 @@
   --accent-soft-dark: #173D2B;
 }
 
-:root {
+:root[data-accent="purple"] {
   --accent-rgb: 109 40 217;
   --accent-light-rgb: 196 181 253;
   --accent-strong-rgb: 124 58 237;
@@ -42,18 +42,39 @@
   --accent-950-rgb: 46 16 101;
   --accent-soft: #EDE9FE;
   --accent-soft-dark: #33234E;
-  --bg-canvas: #FFFFFF;
-  --bg-surface: #F4F5F7;
+}
+
+:root {
+  --accent-rgb: 49 130 246;
+  --accent-light-rgb: 147 197 253;
+  --accent-strong-rgb: 27 100 218;
+  --accent-bright-rgb: 49 130 246;
+  --accent-hover-rgb: 27 100 218;
+  --accent-50-rgb: 239 246 255;
+  --accent-100-rgb: 219 234 254;
+  --accent-200-rgb: 191 219 254;
+  --accent-300-rgb: 147 197 253;
+  --accent-400-rgb: 96 165 250;
+  --accent-500-rgb: 59 130 246;
+  --accent-600-rgb: 37 99 235;
+  --accent-700-rgb: 29 78 216;
+  --accent-800-rgb: 30 64 175;
+  --accent-900-rgb: 30 58 138;
+  --accent-950-rgb: 23 37 84;
+  --accent-soft: #E8F3FF;
+  --accent-soft-dark: #1B2B44;
+  --bg-canvas: #F2F4F6;
+  --bg-surface: #FFFFFF;
   --bg-elevated: #FFFFFF;
-  --bg-muted: #E8EAEE;
+  --bg-muted: #F2F4F6;
   --text-primary: #191F28;
   --text-secondary: #4E5968;
   --text-tertiary: #8B95A1;
-  --border-subtle: rgba(0, 27, 55, 0.08);
+  --border-subtle: rgba(0, 27, 55, 0.06);
   --status-positive: #16A34A;
   --status-warning: #F59E0B;
   --status-danger: #EF4444;
-  --radius-card: 20px;
+  --radius-card: 24px;
   --radius-control: 14px;
   --radius-pill: 9999px;
   --ease-bezier: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -64,9 +85,9 @@
 
 .dark {
   --bg-canvas: #101012;
-  --bg-surface: #1B1C20;
-  --bg-elevated: #25262B;
-  --bg-muted: #2F3138;
+  --bg-surface: #1C1C1E;
+  --bg-elevated: #1C1C1E;
+  --bg-muted: #2C2C2E;
   --text-primary: #F4F5F7;
   --text-secondary: #B0B8C1;
   --text-tertiary: #7C8490;
@@ -76,12 +97,12 @@
   --status-danger: #F87171;
 }
 
-/* Soft surface separation inspired by the reference. The floating dock keeps its glass treatment below. */
+/* Soft surface separation inspired by Toss: crisp white cards floating on cool-gray canvas. */
 .soft-surface {
   background-color: var(--bg-surface);
   border: 0;
   border-radius: var(--radius-card);
-  box-shadow: 0 4px 16px rgba(15, 23, 42, .04);
+  box-shadow: 0 2px 12px rgba(0, 27, 55, .035);
 }
 .dark .soft-surface {
   background-color: var(--bg-surface);
@@ -90,8 +111,12 @@
 
 .tds-card {
   background-color: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
+  border: 0;
   border-radius: var(--radius-card);
+  box-shadow: 0 2px 12px rgba(0, 27, 55, .035);
+}
+.dark .tds-card {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .22);
 }
 
 .tds-num {
