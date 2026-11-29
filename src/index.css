@@ -138,7 +138,6 @@
 }
 
 @media (max-width: 360px) {
-  .header-timer-label,
   .header-theme-label {
     display: none;
   }

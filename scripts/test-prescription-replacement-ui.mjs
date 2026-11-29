@@ -23,6 +23,8 @@ try {
   await page.reload({ waitUntil: 'networkidle0' });
   const active = () => page.evaluate(() => JSON.parse(localStorage.getItem('iron_active_session_v1')));
   const original = await active();
+  assert.equal(await page.$('[data-exercise-actions]'), null, 'exercise action bar starts closed');
+  await page.click('[data-workout-exercise="original"] button[title="종목 관리"]');
   await page.click('[data-workout-exercise="original"] button[title="다른 종목으로 교체 (기구 사용 중/대체)"]');
   await page.waitForSelector('input[aria-label="운동 검색"]');
   await page.type('input[aria-label="운동 검색"]', 'Machine High Row');

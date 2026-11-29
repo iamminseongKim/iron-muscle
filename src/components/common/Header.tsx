@@ -33,11 +33,11 @@ export const Header: React.FC<HeaderProps> = ({
       className="sticky top-0 z-30 bg-surface-canvas/90 backdrop-blur-xl border-b border-line-subtle px-4 pb-3"
       style={{ paddingTop: 'max(10px, env(safe-area-inset-top, 0px))' }}
     >
-      <div className="max-w-lg md:max-w-5xl lg:max-w-7xl mx-auto flex items-center justify-between min-h-[40px]">
+      <div className="max-w-lg md:max-w-5xl lg:max-w-7xl mx-auto flex items-center justify-between gap-2 min-h-[40px]">
         <div className="flex items-center gap-2 shrink-0">
           <img src="/brand-mark.svg" alt="" className="w-8 h-8 shrink-0"/>
           <div>
-            <h1 className="font-bold text-sm tracking-[0.02em] text-ink-primary flex items-center gap-1 whitespace-nowrap">
+            <h1 className={`font-bold text-sm tracking-[0.02em] text-ink-primary items-center gap-1 whitespace-nowrap ${totalWorkoutSeconds === undefined ? 'flex' : 'hidden sm:flex'}`}>
               IRON <span className="text-accent">MUSCLE</span>
             </h1>
           </div>
@@ -48,33 +48,16 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onToggleWorkoutTimer}
-            className={`header-control flex items-center gap-1.5 px-3 py-1.5 rounded-full border shadow-xs cursor-pointer ${
+            className={`header-control flex items-center gap-2 rounded-xl border px-3 py-1.5 cursor-pointer ${
               isWorkoutTimerRunning
-                ? 'bg-white dark:bg-[#1C1C1E] border-black/10 dark:border-white/10 text-[#1D1D1F] dark:text-white hover:border-accent-bright/50'
-                : 'bg-[#FF9500]/15 dark:bg-[#FF9500]/25 border-[#FF9500]/50 text-[#FF9500] ring-2 ring-[#FF9500]/20'
+                ? 'border-accent/20 bg-accent/10 text-accent-strong dark:text-accent-light'
+                : 'border-orange-500/40 bg-orange-500/10 text-orange-700 dark:text-orange-300'
             }`}
             title={isWorkoutTimerRunning ? t('터치하여 운동 시간 일시정지 및 화면 잠금') : t('터치하여 운동 시간 재개')}
           >
-            {isWorkoutTimerRunning ? (
-              <span className="flex items-center gap-1 shrink-0">
-                <span className="w-2 h-2 rounded-full bg-accent-bright inline-block" />
-                <Pause size={10} className="text-gray-400 dark:text-gray-500" />
-              </span>
-            ) : (
-              <span className="flex items-center gap-1 shrink-0">
-                <span className="w-2 h-2 rounded-full bg-[#FF9500] inline-block" />
-                <Play size={10} className="fill-[#FF9500] text-[#FF9500]" />
-              </span>
-            )}
-            <span className={`header-timer-label text-[11px] font-bold ${isWorkoutTimerRunning ? 'text-gray-400' : 'text-[#FF9500]'}`}>
-              {isWorkoutTimerRunning ? t("총운동") : t("일시정지")}
-            </span>
-            <span className={`font-mono tabular-nums font-extrabold text-xs tracking-tight ${isWorkoutTimerRunning ? 'text-[#1D1D1F] dark:text-white' : 'text-[#FF9500]'}`}>
-              {formatDuration(totalWorkoutSeconds)}
-            </span>
-            {!isWorkoutTimerRunning && (
-              <span className="text-[10px] font-black px-1.5 py-0.2 bg-[#FF9500] text-white rounded-md">{t("재개")}</span>
-            )}
+            <span className="text-[11px] font-semibold">{isWorkoutTimerRunning ? t('총운동') : t('일시정지')}</span>
+            <span className="tds-num text-xl font-extrabold leading-none whitespace-nowrap">{formatDuration(totalWorkoutSeconds)}</span>
+            {isWorkoutTimerRunning ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
           </button>
         )}
 

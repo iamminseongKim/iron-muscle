@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import { t } from '../../i18n';
 import type { WorkoutSession } from '../../types/workout';
 
@@ -17,9 +18,10 @@ export function AdaptiveSessionPanel({ value, onChange }: { value: Context; onCh
   const update = (patch: Partial<CheckIn>) => onChange({ checkIn: { ...checkIn, ...patch } });
 
   return (
-    <details className="soft-surface bg-white dark:bg-[#1E1B24] p-4 text-sm rounded-2xl border border-black/5 dark:border-white/5">
-      <summary className="font-bold min-h-[44px] flex items-center cursor-pointer select-none text-[#24212B] dark:text-white">
+    <details className="group rounded-xl border border-line-subtle bg-surface-elevated px-3 text-sm open:pb-3">
+      <summary className="flex min-h-[44px] cursor-pointer select-none items-center justify-between gap-2 font-semibold text-ink-secondary">
         {t('오늘의 컨디션 기록')}
+        <ChevronDown size={16} aria-hidden="true" className="shrink-0 group-open:rotate-180" />
       </summary>
       <div className="space-y-4 pt-3 border-t border-black/5 dark:border-white/5 mt-2">
         <p className="text-xs text-gray-500 dark:text-gray-400">

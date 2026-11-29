@@ -11,7 +11,7 @@ import { ConfirmDialog } from '../common/ConfirmDialog';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Play, Pause, Plus, CheckCircle2, Clock, Dumbbell, Sparkles, X, Flame,
-  Target, ArrowRight, Calendar, ArrowUpDown
+  Target, ArrowRight, Calendar, ArrowUpDown, Pencil
 } from 'lucide-react';
 import { 
   WorkoutSession, WorkoutExercise, Exercise, EquipmentType, ExerciseGroupType, Category,
@@ -868,85 +868,31 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
       <div className="md:grid md:grid-cols-12 md:gap-8 items-start">
         {/* 좌측 패널: 세션 정보, 요약 통계, 고정 완료 버튼 */}
         <div className="space-y-4 md:col-span-5 lg:col-span-5 md:sticky md:top-16">
-          <AdaptiveSessionPanel value={session} onChange={patch => { const latest = loadActiveSession(); if (latest) saveWithRecovery({ ...latest, ...patch }, 'active'); }} />
           {suggestion && <div role="status" className="rounded-2xl p-4 bg-accent/10 space-y-2">
             <h4 className="font-bold">{t('다음 세트 제안')}</h4>
             <p className="text-sm">{t(suggestion.reason === 'rpe-high' ? '목표보다 RPE가 높습니다.' : '목표보다 RPE가 낮습니다.')} {suggestion.weight} {session.exercises.find(ex => ex.id === suggestion.exerciseId)?.weightUnit || session.weightUnit || 'kg'} × {suggestion.reps}</p>
             <div className="flex gap-2"><button type="button" onClick={applySuggestion} className="min-h-[44px] px-4 rounded-xl bg-accent text-white font-bold">{t('제안 적용')}</button><button type="button" onClick={() => setSuggestion(null)} className="min-h-[44px] px-3">{t('제안 닫기')}</button></div>
           </div>}
-          {/* 상단 액션 바: 세션 정보 & 일지 & 취소 (타이머는 최상단 글로벌 헤더 시계로 일원화) */}
-      <div className="flex items-start justify-between gap-3 pt-1 px-1">
-        <div className="min-w-0 flex-1">
-          <h3 className="text-lg sm:text-xl font-extrabold leading-snug text-[#24212B] dark:text-white break-words">
-            {session.title}
-          </h3>
-          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-            <span className="text-[11px] text-gray-400 shrink-0">
-              {session.date} · {t("진행 중")}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                clearFocusAndSelection();
-                setIsNotesModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1 hover:opacity-80 transition cursor-pointer flex-wrap"
-              title={t("운동 부위 및 일지 수정")}
-            >
-              {session.targetPartIds && session.targetPartIds.length > 0 ? (
-                session.targetPartIds.map((id) => {
-                  const opt = TARGET_BODY_PARTS.find((p) => p.id === id);
-                  if (!opt) return null;
-                  return (
-                    <span
-                      key={id}
-                      className="px-1.5 py-0.5 rounded-md bg-accent/15 text-accent dark:text-accent-light text-[10px] font-bold"
-                    >
-                      {t(opt.label)}
-                    </span>
-                  );
-                })
-              ) : (
-                <span className="px-1.5 py-0.5 rounded-md bg-gray-500/10 text-gray-500 text-[10px] font-bold">
-                  + {t("부위 설정")}
-                </span>
-              )}
+          <div className="space-y-1 px-1 pt-2">
+            <div className="flex items-start gap-2">
+              <h2 className="min-w-0 flex-1 text-xl font-extrabold leading-snug text-ink-primary break-words">{session.title}</h2>
+              <button type="button" onClick={handleCancelWorkout}
+                className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-secondary hover:bg-red-500/10 hover:text-red-500"
+                title={t('운동 취소')} aria-label={t('운동 취소')}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2 text-xs text-ink-secondary">
+              <span>{session.date}</span>
+              {session.isDeload && <span className="font-semibold text-accent">{t('디로딩')}</span>}
+              {session.targetPartIds?.map(id => TARGET_BODY_PARTS.find(part => part.id === id))
+                .map(part => part && <span key={part.id}>{t(part.label)}</span>)}
+            </div>
+            <button type="button" onClick={() => { clearFocusAndSelection(); setIsNotesModalOpen(true); }}
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-semibold text-accent-strong dark:text-accent-light">
+              <Pencil size={14} aria-hidden="true" />{t('운동 부위 및 일지 수정')}
             </button>
           </div>
-        </div>
-
-        {/* 일지, 디로딩, 운동 취소 버튼 */}
-        <div className="shrink-0 flex items-center gap-2">
-          {session.isDeload && (
-            <span className="px-2.5 py-1 rounded-full bg-indigo-500/10 text-indigo-500 text-xs font-bold flex items-center gap-1 shrink-0">
-              <Sparkles size={12} />
-              {t("디로딩")}
-            </span>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              clearFocusAndSelection();
-              setIsNotesModalOpen(true);
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-[#1C1C1E] border border-black/10 dark:border-white/10 rounded-full text-xs font-bold text-gray-700 dark:text-gray-200 transition shadow-2xs hover:shadow-xs active:scale-95 shrink-0 whitespace-nowrap cursor-pointer"
-          >
-            <ConditionIcon condition={session.conditionEmoji} size={15} />
-            <span className="whitespace-nowrap">{session.notes ? t('일지 작성됨') : t('일지')}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCancelWorkout}
-            className="p-1.5 bg-white dark:bg-[#1C1C1E] border border-black/10 dark:border-white/10 rounded-full text-gray-400 hover:text-red-500 transition shadow-2xs hover:shadow-xs active:scale-95 shrink-0 cursor-pointer"
-            title={t("운동 취소")}
-            aria-label={t("운동 취소")}
-          >
-            <X size={15} />
-          </button>
-        </div>
-      </div>
 
       {/* 한 줄 진행 요약. 세부 통계는 필요한 때만 펼친다. */}
       <div className="tds-card overflow-hidden">
@@ -960,6 +906,8 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
           <div className="h-full bg-accent-bright transition-[width] duration-300" style={{width: `${sessionSets.length ? completedSetCount / sessionSets.length * 100 : 0}%`}} />
         </div>
       </div>
+
+          <AdaptiveSessionPanel value={session} onChange={patch => { const latest = loadActiveSession(); if (latest) saveWithRecovery({ ...latest, ...patch }, 'active'); }} />
 
           {/* 데스크톱/폴드 전용 상단 고정 운동 완료 버튼 */}
           <div className="soft-surface p-4 bg-white dark:bg-[#1E1B24] space-y-2 hidden md:block">
@@ -976,7 +924,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
           {/* 운동 종목 리스트 */}
       {session.exercises.length > 0 && (
         <div className="flex items-center justify-between text-xs flex-wrap gap-2">
-          <span className="font-bold text-gray-500">{t("운동")} {session.exercises.length}{t("종목")}</span>
+          <span className="font-bold text-gray-500">{t("종목")}</span>
           <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400 font-semibold flex-wrap">
             <button
               type="button"

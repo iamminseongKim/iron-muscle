@@ -6,7 +6,7 @@ import { lazy, Suspense } from 'react';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   ChevronDown, ChevronRight, ArrowLeftRight, Trash2, Plus, Dumbbell, Shield, HelpCircle,
-  Settings2, Trophy, Eye, Sparkles, Link2, Unlink, Zap, Flame, Check, Tag, Ruler, Lightbulb, Camera, ListOrdered, Play
+  Settings2, Trophy, Eye, Sparkles, Link2, Unlink, Zap, Flame, Check, Tag, Ruler, Lightbulb, Camera, ListOrdered, Play, MoreHorizontal
 } from 'lucide-react';
 import { WorkoutExercise, WorkoutSet, Exercise, POPULAR_MACHINE_BRANDS, EquipmentType, WeightUnit } from '../../types/workout';
 import { EXERCISES_DATABASE } from '../../data/exercises';
@@ -83,6 +83,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
       sets: updatedSets,
     });
   };
+  const [showActions, setShowActions] = useState(false);
   const [show3DViewer, setShow3DViewer] = useState(false);
   const [viewerMode, setViewerMode] = useState<'3d' | 'photos'>('3d');
   const [isCustomBrand, setIsCustomBrand] = useState(false);
@@ -251,41 +252,45 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
               </button>
             </h3>
             <div className="pl-5 mt-0.5">
-              <span className="text-xs text-gray-400">{exerciseItem.sets.filter(set => set.completed).length}/{exerciseItem.sets.length}{t("세트 완료")}{records.maxWeight > 0 ? ` · ${t("최고")} ${records.maxWeight}${currentUnit}` : ''}</span>
+              <span className="text-xs text-ink-secondary">{exerciseItem.sets.filter(set => set.completed).length}/{exerciseItem.sets.length}{t("세트 완료")}{records.maxWeight > 0 ? ` · ${t("최고")} ${records.maxWeight}${currentUnit}` : ''}</span>
             </div>
           </div>
-          {/* 액션 버튼: 대체 교체, 묶기, 3D 해부도, 삭제 */}
-          <div data-exercise-actions className="px-1 py-0.5 flex items-center justify-end gap-1 rounded-xl bg-gray-100/70 dark:bg-white/5 shrink-0">
-
+          <button type="button" aria-label={`${exerciseName} ${t('종목 관리')}`} title={t('종목 관리')}
+            aria-expanded={showActions} onClick={() => setShowActions(open => !open)}
+            className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface-muted text-ink-secondary hover:text-accent">
+            <MoreHorizontal size={19} aria-hidden="true" />
+          </button>
+        </div>
+        {showActions && <div data-exercise-actions className="mx-3 mb-2 flex flex-wrap items-center gap-x-1 rounded-xl bg-surface-muted px-1">
           {onReplace && (
             <button
               type="button"
-              onClick={onReplace}
-              className="min-w-[32px] min-h-[32px] justify-center px-1.5 rounded-xl text-xs font-bold transition flex items-center text-gray-500 dark:text-gray-400 hover:text-accent hover:bg-black/5 dark:hover:bg-white/5"
+              onClick={() => { setShowActions(false); onReplace(); }}
+              className="min-h-[44px] gap-1.5 px-2 rounded-xl text-xs font-bold transition flex items-center text-gray-500 dark:text-gray-400 hover:text-accent hover:bg-black/5 dark:hover:bg-white/5"
               title={t("다른 종목으로 교체 (기구 사용 중/대체)")}
               aria-label={`${exerciseName} ${t("종목 교체")}`}
             >
               <ArrowLeftRight size={14} className="text-gray-400 hover:text-accent" />
-              <span className="sr-only">{t("종목 교체")}</span>
+              <span className="break-words">{t("종목 교체")}</span>
             </button>
           )}
 
           {onOpenGroupModal && !isGrouped && (
             <button
               type="button"
-              onClick={onOpenGroupModal}
-              className="min-w-[36px] min-h-[36px] justify-center px-2 rounded-xl text-xs font-bold transition flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5"
+              onClick={() => { setShowActions(false); onOpenGroupModal(); }}
+              className="min-h-[44px] px-2 rounded-xl text-xs font-bold transition flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5"
               title={t("다른 종목과 슈퍼세트/컴파운드세트로 묶기")}
             >
               <Link2 size={13} className="text-gray-400" />
-              <span className="sr-only">{t("묶기")}</span>
+              <span className="break-words">{t("묶기")}</span>
             </button>
           )}
 
           <button
             type="button"
-            onClick={() => { if (collapsed) onToggleCollapsed?.(); setShow3DViewer(!show3DViewer); }}
-            className={`min-w-[36px] min-h-[36px] justify-center px-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+            onClick={() => { setShowActions(false); if (collapsed) onToggleCollapsed?.(); setShow3DViewer(!show3DViewer); }}
+            className={`min-h-[44px] px-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
               show3DViewer
                 ? 'bg-accent/15 text-accent ring-1 ring-accent/30'
                 : 'text-gray-500 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5'
@@ -293,19 +298,19 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
             title={t("타겟 근육 근육 해부도 및 3D 회전 모델 보기")}
           >
             <Eye size={13} className={show3DViewer ? 'text-accent' : 'text-gray-400'} />
-            <span className="sr-only">{t("근육 보기")}</span>
+            <span className="break-words">{t("근육 보기")}</span>
           </button>
 
           <button
             type="button"
-            onClick={onDelete}
+            onClick={() => { setShowActions(false); onDelete(); }}
             aria-label={`${exerciseName} ${t("삭제")}`}
-            className="min-w-[36px] min-h-[36px] flex items-center justify-center p-1.5 text-gray-300 dark:text-gray-600 hover:text-red-500 rounded-xl transition"
+            className="min-h-[44px] flex items-center gap-1.5 px-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-xl transition"
           >
-            <Trash2 size={16} />
+            <Trash2 size={14} className="shrink-0" />
+            <span>{t("삭제")}</span>
           </button>
-        </div>
-        </div>
+        </div>}
         {(canRegisterInGym || (!collapsed && (exerciseItem.machineBrand || exerciseItem.machineSetting || isDumbbellEquipment || isSmithEquipment))) && <div data-exercise-equipment className="px-3 py-2.5 space-y-2">
           <div className="flex items-center gap-2 flex-wrap">
             {canRegisterInGym && (gymConfigs.length > 0 ? (
