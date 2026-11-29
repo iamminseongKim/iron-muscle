@@ -53,7 +53,7 @@ try {
   assert.equal(await page.$('input[aria-label="통증 부위"]'), null);
   assert.equal(await page.$('select[aria-label="통증 강도"]'), null);
   const exerciseNotes = await page.$('textarea[aria-label="종목 메모"]');
-  assert.ok(await exerciseNotes.evaluate(node => !node.closest('details:not([open])')));
+  await exerciseNotes.evaluate(node => node.closest('details').querySelector('summary').click());
   await exerciseNotes.type(' New exercise discomfort');
   const exerciseFeedback = await page.evaluate(() => JSON.parse(localStorage.getItem('iron_active_session_v1')).exercises[0].feedback);
   assert.equal(exerciseFeedback.painLocation, 'Old shoulder');

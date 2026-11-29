@@ -247,6 +247,8 @@
   overflow-y: auto;
 }
 
+.keyboard-aware-modal > .set-feedback-sheet { overflow: hidden; }
+
 /* Ensure all full-screen modal overlays respect iOS Dynamic Island and Safe Area */
 .fixed.inset-0.z-50,
 .fixed.inset-0.z-60,

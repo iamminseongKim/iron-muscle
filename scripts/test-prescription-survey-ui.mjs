@@ -29,7 +29,8 @@ try {
   await page.click('[data-workout-set="default"] button[aria-label="1세트 완료"]');
   await page.waitForSelector('[role="dialog"][aria-label="세트 피드백"]');
   assert.deepEqual(await values(), [3, 1, 1]);
-  assert.equal(await page.$('[aria-label="세트 피드백"] details'), null);
+  assert.equal(await page.$eval('[data-feedback-tempo]', node => node.open), false);
+  assert.equal(await page.$eval('[data-feedback-tempo-summary]', node => node.textContent), '3–1–1초');
   assert.equal(await page.$('[data-feedback-tempo] input'), null);
   assert.ok(await page.$('input[type=range][aria-label="실제 RPE"]'));
   assert.ok(await page.$('textarea[aria-label="세트 메모"]'));
@@ -51,11 +52,23 @@ try {
   await page.waitForFunction(() => !!JSON.parse(localStorage.getItem('iron_active_session_v1')).exercises[0].sets[1].startedAt);
   await page.focus('[data-workout-set="changed"] button[aria-label="2세트 완료"]');
   await page.keyboard.press('Enter');
-  await page.waitForSelector('[data-feedback-tempo]');
+  await page.waitForSelector('[data-feedback-tempo] > summary', { visible: true });
+  await page.click('[data-feedback-tempo] > summary');
   assert.deepEqual(await values(), [3, 1, 1]);
   await page.click('[data-feedback-tempo] button[aria-label="이완 0.5초 늘리기"]');
   await page.click('[data-feedback-tempo] button[aria-label="이완 0.5초 늘리기"]');
   assert.deepEqual(await values(), [4, 1, 1]);
+  const positions = await page.evaluate(() => {
+    const last = label => [...document.querySelectorAll(`.set-feedback-sheet [role="group"][aria-label="${label}"] button`)].at(-1);
+    return ['실패 유형', '자극 만족도'].map(label => {
+      const button = last(label);
+      return { text: button.textContent.trim(), right: button.getBoundingClientRect().right };
+    });
+  });
+  assert.deepEqual(positions.map(position => position.text), ['실패 없음', '5']);
+  assert.equal(positions[0].right, positions[1].right);
+  await click('실패 없음');
+  await page.click('.set-feedback-sheet [aria-label="자극 만족도"] button:last-child');
   await page.type('textarea[aria-label="세트 메모"]', 'Shoulder felt comfortable today.');
   await click('저장하고 완료');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('iron_active_session_v1')).exercises[0].sets[1].completed);
@@ -64,6 +77,8 @@ try {
   assert.deepEqual(second.tempo, { eccentric: 4, pause: 1, concentric: 1 });
   assert.deepEqual(second.plannedTempo, { eccentric: 3, pause: 1, concentric: 1 });
   assert.equal(second.rpe, null);
+  assert.equal(second.failureType, 'NONE');
+  assert.equal(second.stimulusFeedback, 5);
   assert.deepEqual(second.painFeedback, { location: 'Old shoulder note', intensity: 2 });
   assert.equal(second.assistedReps, 1);
   assert.equal(second.comment, 'Shoulder felt comfortable today.');
@@ -74,7 +89,8 @@ try {
   await page.evaluate(() => [...document.querySelectorAll('button')].find(node => node.textContent.startsWith('휴식 타이머 닫기'))?.click());
   const editSecond = await page.$('[data-workout-set="changed"]');
   await editSecond.evaluate(node => [...node.querySelectorAll('button')].find(button => button.textContent.trim() === '기록 수정').click());
-  await page.waitForSelector('[data-feedback-tempo]');
+  await page.waitForSelector('[data-feedback-tempo] > summary', { visible: true });
+  await page.click('[data-feedback-tempo] > summary');
   assert.deepEqual(await values(), [4, 1, 1]);
   await click('목표 템포로 복원');
   assert.deepEqual(await values(), [3, 1, 1]);
@@ -87,7 +103,8 @@ try {
   await page.waitForFunction(() => !!JSON.parse(localStorage.getItem('iron_active_session_v1')).exercises[0].sets[2].startedAt);
   await page.focus('[data-workout-set="bounds"] button[aria-label="3세트 완료"]');
   await page.keyboard.press('Enter');
-  await page.waitForSelector('[data-feedback-tempo]');
+  await page.waitForSelector('[data-feedback-tempo] > summary', { visible: true });
+  await page.click('[data-feedback-tempo] > summary');
   assert.deepEqual(await values(), [30, 0, 0]);
   assert.ok(await page.$eval('button[aria-label="이완 0.5초 늘리기"]', node => node.disabled));
   assert.ok(await page.$eval('button[aria-label="정지 0.5초 줄이기"]', node => node.disabled));
@@ -99,6 +116,21 @@ try {
   await page.setViewport({ width: 320, height: 640, isMobile: true, hasTouch: true });
   assert.ok(await page.$eval('[role="dialog"][aria-label="세트 피드백"]', node => node.scrollWidth <= node.clientWidth));
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.setViewport({ width: 320, height: 440, isMobile: true, hasTouch: true });
+  await page.waitForFunction(() => Math.abs(
+    parseFloat(document.documentElement.style.getPropertyValue('--input-viewport-height')) - innerHeight
+  ) < 1);
+  const scrollLayout = await page.$eval('.set-feedback-sheet', sheet => {
+    const [header, body, footer] = sheet.children;
+    const before = [header, footer].map(node => node.getBoundingClientRect().top);
+    body.scrollTop = body.scrollHeight;
+    const after = [header, footer].map(node => node.getBoundingClientRect().top);
+    return { before, after, scroll: body.scrollTop, footerBottom: footer.getBoundingClientRect().bottom, viewportHeight: innerHeight };
+  });
+  assert.ok(scrollLayout.scroll > 0);
+  assert.deepEqual(scrollLayout.before, scrollLayout.after);
+  assert.ok(scrollLayout.footerBottom <= scrollLayout.viewportHeight + 1, JSON.stringify(scrollLayout));
+
   assert.deepEqual(errors, []);
   console.log('PASS actual mobile survey default prescribed tempo, explicit performed correction, original plan preservation, missing actual RPE, reload persistence and mobile width.');
 } finally {

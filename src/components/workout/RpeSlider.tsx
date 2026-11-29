@@ -52,6 +52,6 @@ export function RpeSlider({ value, onCommit }: { value: number | null; onCommit:
       <output className={`min-w-[42px] text-center text-base font-extrabold tabular-nums ${preview === null ? 'text-gray-400 text-xs' : 'text-accent'}`}>{preview ?? t('미기록')}</output>
       <button type="button" className="w-9 min-h-[44px] rounded-xl text-gray-400 hover:text-accent disabled:opacity-30" aria-label={t('미기록')} title={t('미기록')} disabled={value === null && !dragging} onClick={() => { cancel(); onCommit(null); }}>×</button>
     </div>
-    <p className="min-h-[30px] text-[11px] leading-relaxed text-gray-400">{explanation}</p>
+    <p className="text-xs leading-relaxed text-ink-secondary">{explanation}</p>
   </div>;
 }
