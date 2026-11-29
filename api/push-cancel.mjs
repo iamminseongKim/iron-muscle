@@ -14,7 +14,8 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    await fetch(`https://qstash.upstash.io/v2/messages/${encodeURIComponent(messageId)}`, {
+    const qstashBaseUrl = (process.env.QSTASH_URL || 'https://qstash.upstash.io').replace(/\/+$/, '');
+    await fetch(`${qstashBaseUrl}/v2/messages/${encodeURIComponent(messageId)}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${qstashToken}` },
     });

@@ -39,7 +39,8 @@ export default async function handler(req, res) {
       headers['Upstash-Forward-x-push-secret'] = process.env.PUSH_INTERNAL_SECRET;
     }
 
-    const qstashRes = await fetch(`https://qstash.upstash.io/v2/publish/${encodeURIComponent(targetUrl)}`, {
+    const qstashBaseUrl = (process.env.QSTASH_URL || 'https://qstash.upstash.io').replace(/\/+$/, '');
+    const qstashRes = await fetch(`${qstashBaseUrl}/v2/publish/${encodeURIComponent(targetUrl)}`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
