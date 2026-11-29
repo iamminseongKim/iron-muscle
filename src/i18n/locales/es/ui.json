@@ -1130,5 +1130,20 @@
   "백그라운드 푸시 알림이 켜졌습니다.": "Notificaciones push activadas.",
   "브라우저 알림 권한을 허용해 주세요.": "Permite las notificaciones del navegador.",
   "푸시 끄기": "Desactivar",
-  "푸시 켜기": "Activar"
+  "푸시 켜기": "Activar",
+  "앱 사용 가이드": "Guía de la app",
+  "STEP 1 · 빠른 시작": "PASO 1 · Inicio rápido",
+  "부위만 고르면 바로 시작": "Elige grupo muscular y empieza",
+  "오늘 운동할 부위를 선택하고 시작 버튼을 누르세요. 이전 운동을 그대로 반복하거나 AI 루틴을 붙여넣어 바로 시작할 수도 있습니다.": "Elige las zonas de hoy y pulsa Iniciar. También puedes repetir una sesión o importar una rutina de IA.",
+  "STEP 2 · 세트 & 라운드": "PASO 2 · Series y rondas",
+  "세트 기록과 슈퍼세트 라운드 설문": "Registra series y superseries",
+  "무게·횟수를 입력해 세트를 완료하면 휴식 타이머가 자동으로 켜집니다. 묶음 운동은 [라운드 진행]에서 라운드별 RPE와 자극 감도까지 한 번에 기록하세요.": "Al completar una serie se inicia el descanso. En ejercicios agrupados, usa Iniciar rondas para guardar RPE y estímulo.",
+  "STEP 3 · 잠금 화면 알림": "PASO 3 · Avisos en bloqueo",
+  "화면이 꺼져도 놓치지 않는 휴식 알림": "Avisos incluso con pantalla apagada",
+  "Android는 [MY > 정확한 알람] 허용으로 지연 없이, iPhone은 Safari [홈 화면에 추가] 후 [MY > 푸시 켜기]로 잠금 화면에서도 휴식 종료 알림을 받을 수 있습니다.": "En Android permite alarmas exactas en MY. En iPhone añade a pantalla de inicio desde Safari y activa Push en MY.",
+  "STEP 4 · 성장 & 백업": "PASO 4 · Progreso y respaldo",
+  "1RM 성장 추적과 안전한 데이터 보관": "Sigue tu 1RM y protege tus datos",
+  "[통계 & 성장] 탭에서 부위별 1RM 추이를 확인하고, [MY > 복구함 · 백업]에서 운동 기록을 언제든 안전하게 백업하고 복원하세요.": "Consulta tu evolución de 1RM en Estadísticas y haz copias de seguridad en MY.",
+  "다음": "Siguiente",
+  "시작하기": "Empezar"
 }

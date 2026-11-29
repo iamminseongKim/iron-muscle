@@ -5,7 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import { RoutineLibrary } from '../library/RoutineLibrary';
 import { RecoveryPanel } from '../library/RecoveryPanel';
 import React, { useEffect, useState } from 'react';
-import { Heart, User, Settings, Shield, Dumbbell, ChevronRight } from 'lucide-react';
+import { Heart, User, Settings, Shield, Dumbbell, ChevronRight, Sparkles } from 'lucide-react';
 import { t, getLanguage } from '../../i18n';
 import { LanguageSettings } from '../common/LanguageSettings';
 import { BackupPanel } from '../history/BackupPanel';
@@ -228,6 +228,17 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
         </div>
       </div>
       <div className="flex justify-between items-center text-sm min-h-[44px]"><span className="font-medium text-ink-primary">{t('표시 무게 단위')}</span><button onClick={() => { onToggleWeightUnit(); setWeightInput(''); }} className="tds-pressable tds-num px-3.5 py-2 rounded-[12px] bg-surface-muted text-ink-primary font-semibold">{weightUnit}</button></div>
+      <button
+        type="button"
+        onClick={() => window.dispatchEvent(new Event('iron_open_guide'))}
+        className="tds-pressable w-full flex justify-between items-center text-sm min-h-[44px] pt-2 border-t border-line-subtle"
+      >
+        <span className="font-medium text-ink-primary flex items-center gap-2">
+          <Sparkles size={15} className="text-accent" />
+          {t('앱 사용 가이드')}
+        </span>
+        <ChevronRight size={16} className="text-ink-tertiary" />
+      </button>
     </section>
     {Capacitor.getPlatform() === 'web' && isWebPushSupported() && (
       <section className={section}>

@@ -7,6 +7,7 @@ import { Lock } from 'lucide-react';
 import { HoldToCompleteButton } from './components/workout/HoldToCompleteButton';
 import { OfflineStatus } from './components/common/OfflineStatus';
 import { ToastViewport } from './components/common/Toast';
+import { FeatureGuideModal, shouldAutoShowGuide } from './components/common/FeatureGuideModal';
 import { RecoveryUndo } from './components/library/RecoveryPanel';
 import { Header } from './components/common/Header';
 import { TabNavigation } from './components/common/TabNavigation';
@@ -26,6 +27,13 @@ export const App: React.FC = () => {
     document.title = t('아이언 머슬 | 쇠와 땀, 묵묵한 성장의 여정');
   }, [language]);
   const [activeTab, setActiveTab] = useState<'workout' | 'history' | 'analytics' | 'explore' | 'my'>(() => location.hash.startsWith('#routine=') ? 'my' : 'workout');
+  const [isGuideOpen, setIsGuideOpen] = useState<boolean>(() => shouldAutoShowGuide());
+
+  useEffect(() => {
+    const openGuide = () => setIsGuideOpen(true);
+    window.addEventListener('iron_open_guide', openGuide);
+    return () => window.removeEventListener('iron_open_guide', openGuide);
+  }, []);
 
   useEffect(() => {
     void refreshHealth();
@@ -234,6 +242,7 @@ export const App: React.FC = () => {
       {/* 하단 탭 네비게이션 */}
       <TabNavigation activeTab={activeTab} onTabChange={setActiveTab} />
       <ToastViewport />
+      <FeatureGuideModal open={isGuideOpen} onClose={() => setIsGuideOpen(false)} />
       </div>
       {isTouchLocked && (
         <div ref={lockRef} role="dialog" aria-modal="true" aria-labelledby="touch-lock-title"
