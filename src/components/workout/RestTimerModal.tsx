@@ -55,7 +55,7 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
     const clock = clockRef.current;
     if (!clock.running || clock.remaining <= 0) return;
     void scheduleRestNotification(Date.now() + clock.remaining * 1000,
-      t('휴식 시간 완료!'), t('{exerciseName} - 다음 세트를 시작하세요.').replace('{exerciseName}', exerciseName))
+      t('휴식 시간 완료!'), t('{exerciseName} - 다음 세트를 시작하세요.').replace('{exerciseName}', exerciseName), exerciseName)
       .then(scheduled => { if (revision === alarmRevisionRef.current) nativeAlarmRef.current = scheduled; });
   };
   const sample = () => {

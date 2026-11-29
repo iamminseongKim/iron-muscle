@@ -11,8 +11,6 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
 import android.provider.Settings;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
@@ -26,8 +24,6 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class RestTimerNotificationPlugin extends Plugin {
     private static final String CHANNEL_ID = "rest-live-timer";
     private static final int NOTIFICATION_ID = 29002;
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private Runnable autoCancelRunnable;
 
     private NotificationManager getNotificationManager() {
         return (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
@@ -46,14 +42,10 @@ public class RestTimerNotificationPlugin extends Plugin {
                 channel.enableVibration(false);
                 channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
                 manager.createNotificationChannel(channel);
+            } else if (!channelName.contentEquals(existing.getName())) {
+                existing.setName(channelName);
+                manager.createNotificationChannel(existing);
             }
-        }
-    }
-
-    private void clearScheduledCancel() {
-        if (autoCancelRunnable != null) {
-            handler.removeCallbacks(autoCancelRunnable);
-            autoCancelRunnable = null;
         }
     }
 
@@ -70,7 +62,6 @@ public class RestTimerNotificationPlugin extends Plugin {
             return;
         }
 
-        clearScheduledCancel();
 
         long remainingMs = endAt - System.currentTimeMillis();
         if (remainingMs <= 0) {
@@ -104,6 +95,7 @@ public class RestTimerNotificationPlugin extends Plugin {
             .setOnlyAlertOnce(true)
             .setShowWhen(true)
             .setWhen(endAt)
+            .setTimeoutAfter(remainingMs)
             .setUsesChronometer(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
@@ -115,20 +107,11 @@ public class RestTimerNotificationPlugin extends Plugin {
 
         manager.notify(NOTIFICATION_ID, builder.build());
 
-        autoCancelRunnable = () -> {
-            NotificationManager nm = getNotificationManager();
-            if (nm != null) {
-                nm.cancel(NOTIFICATION_ID);
-            }
-        };
-        handler.postDelayed(autoCancelRunnable, remainingMs);
-
         call.resolve();
     }
 
     @PluginMethod
     public void cancel(PluginCall call) {
-        clearScheduledCancel();
         NotificationManager manager = getNotificationManager();
         if (manager != null) {
             manager.cancel(NOTIFICATION_ID);
@@ -164,6 +147,25 @@ public class RestTimerNotificationPlugin extends Plugin {
             }
         }
         call.resolve();
+    }
+
+    @PluginMethod
+    public void openCountdownSettings(PluginCall call) {
+        NotificationManager manager = getNotificationManager();
+        if (manager == null) {
+            call.reject("Notification manager unavailable");
+            return;
+        }
+        try {
+            ensureChannel(manager, call.getString("title", "IRON MUSCLE"));
+            Intent intent = new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS);
+            intent.putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+            intent.putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL_ID);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("Cannot open countdown notification settings", error);
+        }
     }
 
     @PluginMethod

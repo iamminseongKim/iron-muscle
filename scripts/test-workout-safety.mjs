@@ -110,7 +110,8 @@ globalThis.__restBridges = {
     checkExactAlarm: async () => ({ granted: false }),
     openExactAlarmSettings: async () => events.push('exact-settings'),
     openNotificationSettings: async () => events.push('notification-settings'),
-    show: async () => events.push('live'),
+    show: async options => { globalThis.__lastRestCountdown = options; events.push('live'); },
+    openCountdownSettings: async options => { assert.equal(typeof options.title, 'string'); events.push('countdown-settings'); },
     cancel: async () => {},
   },
   IronHealth: { openSettings: async () => events.push('ios-settings') },
@@ -124,7 +125,7 @@ const notificationsBundle = await build({
       : 'export const LocalNotifications = globalThis.__restNativeMock;' }));
   } }],
 });
-const { scheduleRestNotification, cancelRestNotification, checkExactAlarmStatus, checkRestNotificationPermission, enableRestNotifications, openExactAlarmSettings } = await import(`data:text/javascript;base64,${Buffer.from(notificationsBundle.outputFiles[0].text).toString('base64')}`);
+const { scheduleRestNotification, cancelRestNotification, checkExactAlarmStatus, checkRestNotificationPermission, enableRestNotifications, openExactAlarmSettings, openRestCountdownSettings } = await import(`data:text/javascript;base64,${Buffer.from(notificationsBundle.outputFiles[0].text).toString('base64')}`);
 assert.equal(await checkExactAlarmStatus(), 'denied', 'A denied native exact-alarm permission must not be reported as granted');
 const pending = scheduleRestNotification(Date.now() + 90000, 'Rest', 'Next set');
 await new Promise(resolve => setImmediate(resolve));
@@ -184,6 +185,16 @@ assert.equal(globalThis.__lastRestChannel.sound, 'rest_silent.wav');
 assert.equal(globalThis.__lastRestChannel.vibration, false);
 cancelRestNotification();
 await new Promise(resolve => setImmediate(resolve));
+// A failure in the completion channel must not prevent the ongoing countdown.
+const beforeChannelFailure = events.length;
+globalThis.__restNativeMock.createChannel = async () => { throw Error('completion channel unavailable'); };
+assert.equal(await scheduleRestNotification(Date.now() + 90000, 'Finished!', 'Next set', 'Bench press'), false);
+assert.deepEqual(events.slice(beforeChannelFailure), ['cancel', 'live']);
+assert.notEqual(globalThis.__lastRestCountdown.title, 'Finished!');
+assert.equal(globalThis.__lastRestCountdown.body, 'Bench press');
+await openRestCountdownSettings();
+assert.equal(events.at(-1), 'countdown-settings');
+delete globalThis.__lastRestCountdown;
 delete globalThis.localStorage;
 delete globalThis.__lastRestChannel;
 globalThis.__restNativeMock.checkPermissions = async () => { throw Error('bridge unavailable'); };

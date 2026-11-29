@@ -1,6 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { openHealthSettings } from '../services/health/healthService';
+import { t } from '../i18n';
 import { loadAdaptiveSettings } from './adaptiveSettings';
 import { cancelServerRestPush, getSavedPushSubscription, scheduleServerRestPush } from './webPush';
 
@@ -10,6 +11,7 @@ type RestTimerNotificationBridge = {
   checkExactAlarm(): Promise<{ granted: boolean }>;
   openExactAlarmSettings(): Promise<void>;
   openNotificationSettings(): Promise<void>;
+  openCountdownSettings(opts: { title: string }): Promise<void>;
 };
 
 const restTimer = registerPlugin<RestTimerNotificationBridge>('RestTimerNotification');
@@ -33,6 +35,10 @@ export async function enableRestNotifications(): Promise<void> {
   if (Capacitor.getPlatform() === 'android') await restTimer.openNotificationSettings();
   // On iOS the existing health bridge opens UIApplication.openSettingsURLString.
   else if (Capacitor.getPlatform() === 'ios') await openHealthSettings();
+}
+
+export async function openRestCountdownSettings(): Promise<void> {
+  await restTimer.openCountdownSettings({ title: t('휴식 카운트다운') });
 }
 
 const id = 29001;
@@ -63,7 +69,7 @@ export async function openExactAlarmSettings(): Promise<void> {
 }
 
 /** Serialize native operations so a late permission response cannot restore a cancelled alarm. */
-export function scheduleRestNotification(at: number, title: string, body: string): Promise<boolean> {
+export function scheduleRestNotification(at: number, title: string, body: string, exerciseName = ''): Promise<boolean> {
   const request = ++revision;
   clearWebTimer();
   const result = queue.then(async () => {
@@ -86,7 +92,8 @@ export function scheduleRestNotification(at: number, title: string, body: string
       }, delay);
       return request === revision;
     }
-    await LocalNotifications.cancel({ notifications: [{ id }] });
+    await LocalNotifications.cancel({ notifications: [{ id }] }).catch(() => {});
+    if (request !== revision) return false;
     let permission = await LocalNotifications.checkPermissions();
     if (permission.display === 'prompt' || permission.display === 'prompt-with-rationale') {
       permission = await LocalNotifications.requestPermissions();
@@ -95,10 +102,11 @@ export function scheduleRestNotification(at: number, title: string, body: string
     const settings = loadAdaptiveSettings();
     const channelId = `rest-complete-s${Number(settings.sound)}-v${Number(settings.vibration)}`;
     if (Capacitor.getPlatform() === 'android') {
+      await restTimer.show({ endAt: at, title: t('휴식 카운트다운'), body: exerciseName }).catch(() => {});
+      if (request !== revision || at <= Date.now()) return false;
       await LocalNotifications.createChannel({ id: channelId, name: title, importance: 5,
         visibility: 1,
         vibration: settings.vibration, sound: settings.sound ? 'rest_complete.wav' : 'rest_silent.wav' });
-      await restTimer.show({ endAt: at, title, body }).catch(() => {});
     }
     if (request !== revision || at <= Date.now()) return false;
     await LocalNotifications.schedule({ notifications: [{ id, title, body,
@@ -119,7 +127,7 @@ export function cancelRestNotification() {
   }
   queue = queue.then(async () => {
     if (Capacitor.isNativePlatform()) {
-      await LocalNotifications.cancel({ notifications: [{ id }] });
+      await LocalNotifications.cancel({ notifications: [{ id }] }).catch(() => {});
       if (Capacitor.getPlatform() === 'android') {
         await restTimer.cancel().catch(() => {});
       }

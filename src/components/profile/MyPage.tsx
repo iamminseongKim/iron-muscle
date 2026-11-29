@@ -13,7 +13,7 @@ import { HEALTH_CHANGE, loadHealthPreferences, loadExportJobs, saveManualWeight,
 import { enableHealthFeature, healthPlatform, healthStatus, openHealthSettings, syncWeight, flushWorkoutExports } from '../../services/health/healthService';
 import { loadGymProfile, loadGymState, switchActiveGym, GYM_EQUIPMENT_CHANGE_EVENT, GymEquipmentProfile, MultiGymState } from '../../utils/gymStorage';
 import { GymEquipmentModal } from './GymEquipmentModal';
-import { checkExactAlarmStatus, openExactAlarmSettings, checkRestNotificationPermission, enableRestNotifications, type NotificationAccess } from '../../utils/restNotifications';
+import { checkExactAlarmStatus, openExactAlarmSettings, checkRestNotificationPermission, enableRestNotifications, openRestCountdownSettings, type NotificationAccess } from '../../utils/restNotifications';
 import {
   getSavedPushSubscription,
   getWebPushConfig,
@@ -125,6 +125,12 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
           <span className="text-sm">{t('알림 권한')} · {t(notificationPermission === 'granted' ? '허용됨' : notificationPermission === 'unknown' ? '확인할 수 없음' : '허용 필요')}</span>
           {notificationPermission !== 'granted' && <button type="button" disabled={notificationBusy} className={button} onClick={() => void updateNotificationAccess(enableRestNotifications)}>{t('허용하기')}</button>}
         </div>
+        {Capacitor.getPlatform() === 'android' && <button type="button" disabled={notificationBusy}
+          onClick={() => void updateNotificationAccess(openRestCountdownSettings)}
+          className="flex min-h-[44px] w-full items-center justify-between gap-2 border-t border-line-subtle text-left text-sm font-semibold text-ink-primary">
+          {t('휴식 카운트다운')}
+          <ChevronRight size={16} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
+        </button>}
         {Capacitor.getPlatform() === 'android' && <div className="flex items-center justify-between gap-3">
           <span className="text-sm">{t('알람 및 리마인더')} · {t(exactAlarmStatus === 'granted' ? '허용됨' : exactAlarmStatus === 'unknown' ? '확인할 수 없음' : '허용 필요')}</span>
           {exactAlarmStatus !== 'granted' && <button type="button" disabled={notificationBusy} className={button} onClick={() => void updateNotificationAccess(openExactAlarmSettings)}>{t('허용하기')}</button>}
