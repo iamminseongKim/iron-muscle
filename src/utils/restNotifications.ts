@@ -6,6 +6,8 @@ import { cancelServerRestPush, getSavedPushSubscription, scheduleServerRestPush 
 type RestTimerNotificationBridge = {
   show(opts: { endAt: number; title: string; body: string }): Promise<void>;
   cancel(): Promise<void>;
+  checkExactAlarm?(): Promise<{ granted?: boolean }>;
+  openExactAlarmSettings?(): Promise<void>;
 };
 
 function getRestTimerNotificationPlugin(): RestTimerNotificationBridge | undefined {
@@ -25,18 +27,15 @@ function clearWebTimer() {
   }
 }
 
-type ExactAlarmPlugin = typeof LocalNotifications & {
-  checkExactNotificationSetting?: () => Promise<{ exact_alarm?: string }>;
-  changeExactNotificationSetting?: () => Promise<void>;
-};
-
 export async function checkExactAlarmStatus(): Promise<'granted' | 'denied' | 'prompt'> {
   if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return 'granted';
   try {
-    const plugin = LocalNotifications as ExactAlarmPlugin;
-    if (!plugin.checkExactNotificationSetting) return 'granted';
-    const res = await plugin.checkExactNotificationSetting();
-    return res.exact_alarm === 'granted' ? 'granted' : 'denied';
+    const plugin = getRestTimerNotificationPlugin();
+    if (plugin?.checkExactAlarm) {
+      const res = await plugin.checkExactAlarm();
+      return res.granted === false ? 'denied' : 'granted';
+    }
+    return 'granted';
   } catch {
     return 'granted';
   }
@@ -45,8 +44,7 @@ export async function checkExactAlarmStatus(): Promise<'granted' | 'denied' | 'p
 export async function openExactAlarmSettings(): Promise<void> {
   if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
   try {
-    const plugin = LocalNotifications as ExactAlarmPlugin;
-    await plugin.changeExactNotificationSetting?.();
+    await getRestTimerNotificationPlugin()?.openExactAlarmSettings?.();
   } catch {}
 }
 

@@ -110,6 +110,25 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
       <LanguageSettings />
     </section>
     <AdaptiveSettings />
+    {Capacitor.getPlatform() === 'android' && exactAlarmStatus !== 'granted' && (
+      <section className={section}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="font-bold text-ink-primary">{t('휴식 타이머 정시 알림')}</h3>
+            <p className="text-xs text-ink-secondary mt-1 leading-relaxed">
+              {t('정확한 알람 권한을 허용하면 잠금 화면에서도 지연 없이 바로 알림이 울립니다.')}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void openExactAlarmSettings()}
+            className="tds-pressable shrink-0 px-3.5 py-2 rounded-[12px] bg-accent text-white text-xs font-bold"
+          >
+            {t('허용하기')}
+          </button>
+        </div>
+      </section>
+    )}
     <section className={section}>
       <h3 className="font-bold flex items-center gap-2"><User size={18}/>{t('내 신체 정보')}</h3>
       <div><span className="tds-num text-3xl font-black text-ink-primary">{preferences.weight ? (preferences.weight.kg * unitFactor).toFixed(1) : '—'}</span><span className="ml-2 text-ink-secondary">{weightUnit}</span></div>
@@ -281,25 +300,6 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
               {webPushSubscribed ? t('푸시 끄기') : t('푸시 켜기')}
             </button>
           )}
-        </div>
-      </section>
-    )}
-    {Capacitor.getPlatform() === 'android' && exactAlarmStatus !== 'granted' && (
-      <section className={section}>
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="font-bold text-ink-primary">{t('휴식 타이머 정시 알림')}</h3>
-            <p className="text-xs text-ink-secondary mt-1 leading-relaxed">
-              {t('정확한 알람 권한을 허용하면 잠금 화면에서도 지연 없이 바로 알림이 울립니다.')}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void openExactAlarmSettings()}
-            className="tds-pressable shrink-0 px-3.5 py-2 rounded-[12px] bg-accent text-white text-xs font-bold"
-          >
-            {t('허용하기')}
-          </button>
         </div>
       </section>
     )}
