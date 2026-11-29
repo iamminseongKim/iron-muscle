@@ -74,16 +74,16 @@ export function SetFeedbackModal({ set, unit, onUpdate, onConfirm, onClose }: {
           {set.targetRpe !== undefined && <p className="rounded-lg px-2 py-1 bg-amber-50 dark:bg-amber-950/40 text-xs font-bold text-amber-800 dark:text-amber-200" data-target-rpe>{t('목표 RPE')} {set.targetRpe}</p>}
           {set.plannedTempo && <p className="rounded-lg px-2 py-1 bg-cyan-50 dark:bg-cyan-950/40 text-xs font-bold text-cyan-800 dark:text-cyan-200" data-target-tempo>{t('목표 템포')} {set.plannedTempo.eccentric}-{set.plannedTempo.pause}-{set.plannedTempo.concentric}{t('초')}</p>}
         </div>}
-        {performedTempo && <details className="group rounded-xl bg-surface-muted px-3 open:pb-3" data-feedback-tempo>
+        <details className="group rounded-xl bg-surface-muted px-3 open:pb-3" data-feedback-tempo>
           <summary className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 text-sm font-semibold">
             <span>{t('수행 템포 확인')}</span>
             <span className="flex shrink-0 items-center gap-2 text-ink-secondary">
-              <span data-feedback-tempo-summary className="tds-num">{performedTempo.eccentric}–{performedTempo.pause}–{performedTempo.concentric}{t('초')}</span>
+              <span data-feedback-tempo-summary className="tds-num">{performedTempo ? `${performedTempo.eccentric}–${performedTempo.pause}–${performedTempo.concentric}${t('초')}` : t('미기록')}</span>
               <ChevronDown size={16} aria-hidden="true" className="group-open:rotate-180" />
             </span>
           </summary>
           <TempoControl value={performedTempo} target={set.plannedTempo} onChange={tempo => onUpdate({ ...set, tempo, tempoSource: 'recorded' })} onReset={() => onUpdate({ ...set, tempo: set.completed && set.plannedTempo ? { ...set.plannedTempo } : undefined, tempoSource: set.completed && set.plannedTempo ? 'prescribed' : undefined })} />
-        </details>}
+        </details>
         <section className="space-y-2" aria-label={t('실제 RPE')}><h4 className="text-sm font-bold">{t(set.targetRpe === undefined ? '체감 강도 (RPE)' : '실제 RPE')}</h4>
           <RpeSlider value={actualRpe} onCommit={updateRpe} />
         </section>

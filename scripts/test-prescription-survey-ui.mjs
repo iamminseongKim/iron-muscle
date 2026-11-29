@@ -131,8 +131,54 @@ try {
   assert.deepEqual(scrollLayout.before, scrollLayout.after);
   assert.ok(scrollLayout.footerBottom <= scrollLayout.viewportHeight + 1, JSON.stringify(scrollLayout));
 
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await page.evaluate(() => {
+    const session = JSON.parse(localStorage.getItem('iron_active_session_v1'));
+    session.exercises[0].sets = [
+      { id: 'manual-first', setNumber: 1, weight: 55, reps: 10, startedAt: new Date().toISOString(), completed: false },
+      { id: 'manual-second', setNumber: 2, weight: 55, reps: 10, completed: false },
+    ];
+    localStorage.setItem('iron_active_session_v1', JSON.stringify(session));
+  });
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.click('[data-workout-set="manual-first"] button[aria-label="1세트 완료"]');
+  await page.waitForSelector('[data-feedback-tempo] > summary', { visible: true, timeout: 3000 });
+  assert.equal(await page.$eval('[data-feedback-tempo-summary]', node => node.textContent), '미기록');
+  await page.click('[data-feedback-tempo] > summary');
+  await click('3-1-1');
+  await page.click('[data-feedback-tempo] button[aria-label="수축 0.5초 늘리기"]');
+  await click('저장하고 완료');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('iron_active_session_v1')).exercises[0].sets[0].completed);
+  await page.reload({ waitUntil: 'networkidle0' });
+  const manual = (await active()).exercises[0].sets[0];
+  assert.deepEqual(manual.tempo, { eccentric: 3, pause: 1, concentric: 1.5 });
+  assert.equal(manual.tempoSource, 'recorded');
+  assert.equal(manual.plannedTempo, undefined);
+
+  await page.evaluate(() => [...document.querySelectorAll('button')].find(node => node.textContent.startsWith('휴식 타이머 닫기'))?.click());
+  await page.$eval('[data-workout-set="manual-first"]', node => [...node.querySelectorAll('button')].find(button => button.textContent.trim() === '기록 수정').click());
+  await page.waitForSelector('[data-feedback-tempo] > summary', { visible: true });
+  await page.click('[data-feedback-tempo] > summary');
+  assert.deepEqual(await values(), [3, 1, 1.5]);
+  await click('템포 지우기');
+  assert.equal(await page.$eval('[data-feedback-tempo-summary]', node => node.textContent), '미기록');
+  await click('저장');
+  const cleared = (await active()).exercises[0].sets[0];
+  assert.equal(cleared.tempo, undefined);
+  assert.equal(cleared.tempoSource, undefined);
+
+  await page.click('[data-workout-set="manual-second"] button[aria-label="2세트 시작"]');
+  await page.waitForFunction(() => !!JSON.parse(localStorage.getItem('iron_active_session_v1')).exercises[0].sets[1].startedAt);
+  await page.click('[data-workout-set="manual-second"] button[aria-label="2세트 완료"]');
+  await page.click('[data-feedback-tempo] > summary');
+  assert.equal(await page.$eval('[data-feedback-tempo-summary]', node => node.textContent), '미기록');
+  await click('저장하고 완료');
+  const untouched = (await active()).exercises[0].sets[1];
+  assert.equal(untouched.tempo, undefined);
+  assert.equal(untouched.tempoSource, undefined);
+
   assert.deepEqual(errors, []);
-  console.log('PASS actual mobile survey default prescribed tempo, explicit performed correction, original plan preservation, missing actual RPE, reload persistence and mobile width.');
+  console.log('PASS actual mobile survey default prescribed tempo, explicit performed correction, original plan preservation, missing actual RPE, reload persistence mobile width, and independent manual tempo entry and clearing.');
 } finally {
   await browser.close();
 }
