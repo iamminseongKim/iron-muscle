@@ -17,6 +17,10 @@ try {
   assert.equal(await page.$eval('[data-ai-routine-copy]',node=>node.textContent),'외부 AI용 질문 복사');
   assert.equal(await page.$eval('[data-ai-routine-helper]', node => node.open), false, 'AI helper is optional for manual workouts');
   assert.equal(await page.$eval('[data-ai-routine-paste]', node => node.open), false);
+  for (const selector of ['[data-workout-start]', '[data-ai-routine-paste] > summary']) {
+    assert.ok(await page.$eval(selector, node => node.getBoundingClientRect().bottom <= innerHeight),
+      `start action must be visible on the first mobile screen: ${selector}`);
+  }
   await page.click('[data-ai-routine-helper] > summary');
   await page.focus('[data-ai-routine-copy]'); await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('[data-ai-routine] [role="status"]')?.textContent.includes('복사했습니다'));
@@ -26,7 +30,7 @@ try {
   await page.screenshot({path:'output/ai-routine-external-first-screen.png',fullPage:true});
   for(const text of ['앱 밖','대화','운동 목적','원하는 부위','운동 경력과 난이도','이용 가능한 기구','확정한 뒤에만','최종 JSON','exerciseId를 만들지','1회 운동 루틴','bilateral과 side=both','명시적으로 요청한 경우에만','restSeconds','pin-loaded','tempo']) assert.ok(prompt.includes(text),`prompt ${text}`);
   assert.ok(!prompt.includes('"exerciseId":'),'prompt sample must not supply invented IDs');
-  await page.$eval('[data-ai-routine-paste]', node => { node.open = true; });
+  await page.click('[data-ai-routine-paste] > summary');
   const paste = async raw => {
     await page.$eval('[data-ai-routine-input]', (field,value) => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,value);
@@ -46,11 +50,11 @@ try {
   await paste('{}');
   assert.equal(await page.$('[data-ai-routine-preview]'),null,'editing invalidates old preview');
   console.log('Unresolved selection and preview invalidation passed');
-  const routine = {title:'AI metadata UI',notes:'Session note',exercises:[{exerciseId:'lat-pulldown',equipmentType:'machine',loadType:'pin-loaded',executionMode:'unilateral',notes:'Seat 4',sets:[{weight:30,reps:12,restSeconds:120,rpe:7.5,tempo:{eccentric:3,pause:1,concentric:1},comment:'Slow pull',side:'left'},{weight:30,reps:12,restSeconds:120,side:'right'}]}]};
+  const routine = {title:'W4D1 · Upper body',programId:'five-week-block',programWeek:4,notes:'Session note',exercises:[{exerciseId:'lat-pulldown',equipmentType:'machine',loadType:'pin-loaded',executionMode:'unilateral',notes:'Seat 4',sets:[{weight:30,reps:12,restSeconds:120,rpe:7.5,tempo:{eccentric:3,pause:1,concentric:1},comment:'Slow pull',side:'left'},{weight:30,reps:12,restSeconds:120,side:'right'}]}]};
   await paste(JSON.stringify(routine)); await check();
   await page.waitForSelector('[data-ai-routine-preview]');
   const preview = await page.$eval('[data-ai-routine-preview]',node=>node.textContent);
-  for (const text of ['RPE 7.5','3-1-1','Seat 4','Slow pull','권장 휴식','2분','핀머신','편측']) assert.ok(preview.includes(text),text);
+  for (const text of ['W4D1 · Upper body','RPE 7.5','3-1-1','Seat 4','Slow pull','권장 휴식','2분','핀머신','편측']) assert.ok(preview.includes(text),text);
   console.log('Metadata preview passed');
   for (const language of ['ko','en','ja','zh-CN','zh-TW','es','fr','de','ko']) {
     await page.evaluate(language => localStorage.setItem('iron_language',language),language);
@@ -87,6 +91,8 @@ try {
   const saved = await page.evaluate(()=>JSON.parse(localStorage.getItem('iron_active_session_v1')));
   assert.equal(saved.title,routine.title);
   assert.equal(saved.notes,routine.notes);
+  assert.equal(saved.programId,routine.programId);
+  assert.equal(saved.programWeek,routine.programWeek);
   assert.equal(saved.exercises[0].executionMode,'unilateral');
   assert.equal(saved.exercises[0].loadType,'pin-loaded');
   assert.equal(saved.exercises[0].notes,'Seat 4');

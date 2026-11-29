@@ -1045,6 +1045,7 @@
   "카드를 길게 누른 채 위아래로 옮겨 순서를 바꾸세요.": "Mantén pulsada una tarjeta y muévela para cambiar el orden.",
   "순서를 변경하는 중입니다.": "Cambiando el orden.",
   "여기에 놓기": "Soltar aquí",
+  "오늘 운동 가져오기": "Importar el entrenamiento de hoy",
   "루틴 붙여넣기": "Pegar una rutina",
   "저장해 둔 JSON 또는 Markdown 루틴을 붙여넣고 종목과 세트를 확인하세요.": "Pega una rutina guardada en JSON o Markdown y revisa los ejercicios y series.",
   "RPE {rpe} · 약 {reps}회 더 할 수 있는 강도": "RPE {rpe} · Podrías hacer unas {reps} repeticiones más",

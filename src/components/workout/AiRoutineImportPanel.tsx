@@ -52,26 +52,9 @@ export function AiRoutineImportPanel({ onStart }: { onStart: (session: WorkoutSe
 
   return (
     <section data-ai-routine className="soft-surface p-4 bg-white dark:bg-[#1E1B24] space-y-3 rounded-2xl border border-black/5 dark:border-white/5">
-      <details data-ai-routine-helper className="space-y-3">
-        <summary className="text-sm font-bold cursor-pointer select-none text-[#24212B] dark:text-white">
-          {t('외부 AI로 루틴 준비하기')}
-        </summary>
-        <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-          {t('질문을 복사해 ChatGPT 등 외부 AI에 붙여넣고 대화한 뒤, 완성된 루틴을 가져오세요.')}
-        </p>
-        <button
-          data-ai-routine-copy
-          type="button"
-          className={`${button} w-full`}
-          onClick={copyPrompt}
-        >
-          {t('외부 AI용 질문 복사')}
-        </button>
-      </details>
-
-      <details data-ai-routine-paste className="space-y-3" open={Boolean(input)}>
-        <summary className="cursor-pointer text-sm font-bold select-none text-[#24212B] dark:text-white">
-          {t('루틴 붙여넣기')}
+      <details data-ai-routine-paste className="space-y-3">
+        <summary className="cursor-pointer min-h-[44px] py-3 text-sm font-bold select-none text-[#24212B] dark:text-white">
+          {t('오늘 운동 가져오기')}
         </summary>
         <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
           {t('저장해 둔 JSON 또는 Markdown 루틴을 붙여넣고 종목과 세트를 확인하세요.')}
@@ -125,7 +108,7 @@ export function AiRoutineImportPanel({ onStart }: { onStart: (session: WorkoutSe
             onClick={handleOpenPreview}
             disabled={!input.trim()}
           >
-            {t('운동 시작')}
+            {t('가져오기 미리보기')}
           </button>
           {input && (
             <button
@@ -137,6 +120,23 @@ export function AiRoutineImportPanel({ onStart }: { onStart: (session: WorkoutSe
             </button>
           )}
         </div>
+      </details>
+
+      <details data-ai-routine-helper className="space-y-3 border-t border-line-subtle pt-2">
+        <summary className="min-h-[44px] py-3 text-xs font-semibold cursor-pointer select-none text-[#24212B] dark:text-white">
+          {t('외부 AI로 루틴 준비하기')}
+        </summary>
+        <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+          {t('질문을 복사해 ChatGPT 등 외부 AI에 붙여넣고 대화한 뒤, 완성된 루틴을 가져오세요.')}
+        </p>
+        <button
+          data-ai-routine-copy
+          type="button"
+          className={`${button} w-full`}
+          onClick={copyPrompt}
+        >
+          {t('외부 AI용 질문 복사')}
+        </button>
       </details>
 
       {message && (

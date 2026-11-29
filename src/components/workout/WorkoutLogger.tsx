@@ -703,7 +703,6 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
             {todayDateFormatted}
           </div>
           <h2 className="text-2xl font-extrabold leading-tight text-ink-primary">{t("오늘의 운동 시작하기")}</h2>
-          <p data-workout-subtitle className="text-xs leading-relaxed text-ink-secondary">{t("오늘 운동할 부위를 선택하면 첫 운동 추가 시 해당 부위가 자동 추천됩니다.")}</p>
         </div>
 
         {flowMessage && <p role="status" className="text-sm text-accent dark:text-accent-light">{t(flowMessage)}</p>}
@@ -711,6 +710,18 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
         <div className="md:grid md:grid-cols-12 md:gap-8 items-start">
           {/* 좌측 패널 (목표 부위 선택 & 안내) */}
           <div className="space-y-4 md:col-span-6 lg:col-span-6 md:sticky md:top-16">
+        <div data-workout-start-section className="pt-1">
+          <button
+            type="button"
+            onClick={handleStartWorkout}
+            className="w-full min-h-[58px] px-3 py-3 bg-accent-strong hover:bg-accent-hover text-white rounded-2xl text-base font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(0,0,0,0.14)] transition active:scale-98"
+          >
+            <Dumbbell size={22} />
+            <span data-workout-start>{t("새 운동 시작하기")} ({recommendedTitle})</span>
+            <ArrowRight size={20} />
+          </button>
+        </div>
+        <AiRoutineImportPanel onStart={handleImportedWorkout} />
             {/* 1. 운동 부위 다중 선택 카드 */}
         <div data-workout-target-card className="soft-surface p-4 space-y-3">
           <div className="flex items-center justify-between">
@@ -719,6 +730,8 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
             <span className="tds-num text-[11px] font-bold text-accent">
               {selectedPartIds.length}{t("개 선택됨")}</span>
           </div>
+
+          <p data-workout-subtitle className="text-xs leading-relaxed text-ink-secondary">{t("오늘 운동할 부위를 선택하면 첫 운동 추가 시 해당 부위가 자동 추천됩니다.")}</p>
 
           <div data-workout-target-grid className="grid grid-cols-4 gap-2">
             {TARGET_BODY_PARTS.map((part) => {
@@ -753,18 +766,6 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
             </span>
           </div>
         </div>
-            {/* 엄지로 누르기 쉬운 중간-하단 영역에 시작 동작을 배치 */}
-        <div data-workout-start-section className="pt-1">
-          <button
-            type="button"
-            onClick={handleStartWorkout}
-            className="w-full min-h-[58px] px-3 py-3 bg-accent-strong hover:bg-accent-hover text-white rounded-2xl text-base font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(0,0,0,0.14)] transition active:scale-98"
-          >
-            <Dumbbell size={22} />
-            <span data-workout-start>{t("새 운동 시작하기")} ({recommendedTitle})</span>
-            <ArrowRight size={20} />
-          </button>
-        </div>
         {savedCount === 0 && (
           <div className="py-3 border-t border-line-subtle text-center text-xs">
             <button
@@ -783,7 +784,6 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
           {/* 우측 패널 (불러오기 · 세부 설정) */}
           <div className="space-y-4 md:col-span-6 lg:col-span-6 mt-4 md:mt-0">
         <RepeatWorkoutPanel onRepeat={handleRepeatWorkout} />
-        <AiRoutineImportPanel onStart={handleImportedWorkout} />
         <AdaptiveSessionPanel value={idleAdaptive} onChange={patch => setIdleAdaptive(prev => ({ ...prev, ...patch }))} />
             {/* 2. 세션 설정 카드 (제목, 컨디션, 디로딩) */}
         <div className="soft-surface p-4 bg-white dark:bg-[#1E1B24] space-y-3.5">
