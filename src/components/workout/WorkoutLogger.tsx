@@ -428,16 +428,49 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     catch (error) { showToast(t((error as Error).message), 'error'); }
   };
 
-  const handleDeleteExercise = (index: number) => {
-    if (!session) return;
-    const newExercises = session.exercises.filter((_, i) => i !== index);
+  const executeDeleteExercise = (index: number) => {
+    const latest = loadActiveSession();
+    if (!latest) return;
+    const target = latest.exercises[index];
+    const remaining = latest.exercises.filter((_, i) => i !== index);
+    const orphanGroupId = target?.groupId && remaining.filter(ex => ex.groupId === target.groupId).length < 2
+      ? target.groupId
+      : undefined;
+    const newExercises = orphanGroupId
+      ? remaining.map(ex => {
+          if (ex.groupId !== orphanGroupId) return ex;
+          const { groupId, groupType, groupLabel, groupColor, ...rest } = ex;
+          return rest;
+        })
+      : remaining;
+
     const updated = {
-      ...session,
+      ...latest,
       durationSeconds: getLatestDuration(),
       exercises: newExercises,
     };
     try { saveWithRecovery(updated, 'active'); }
     catch (error) { showToast(t((error as Error).message), 'error'); }
+  };
+
+  const handleDeleteExercise = (index: number) => {
+    if (!session) return;
+    const target = session.exercises[index];
+    if (!target) return;
+    if (target.sets.some(s => s.completed)) {
+      setConfirmState({
+        title: t('완료된 세트가 있는 종목입니다. 삭제하시겠습니까?'),
+        description: displayExercise(resolveRecordedExercise(target)),
+        confirmLabel: t('삭제'),
+        tone: 'danger',
+        onConfirm: () => {
+          setConfirmState(null);
+          executeDeleteExercise(index);
+        },
+      });
+      return;
+    }
+    executeDeleteExercise(index);
   };
 
   // 종목 묶기 (슈퍼세트/컴파운드세트)
@@ -606,7 +639,33 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     if (session.exercises.length === 0) {
       setConfirmState({
         title: t('등록된 운동 종목이 없습니다. 그래도 운동을 완료하시겠습니까?'),
-        confirmLabel: t('운동 완료'),
+        confirmLabel: t('운동 마침'),
+        tone: 'primary',
+        onConfirm: () => {
+          setConfirmState(null);
+          finalizeCompleteWorkout();
+        },
+      });
+      return;
+    }
+    const completedCount = session.exercises.reduce((sum, ex) => sum + ex.sets.filter(s => s.completed).length, 0);
+    if (completedCount === 0) {
+      setConfirmState({
+        title: t('완료된 세트가 없습니다. 그래도 운동을 완료하시겠습니까?'),
+        confirmLabel: t('운동 마침'),
+        tone: 'primary',
+        onConfirm: () => {
+          setConfirmState(null);
+          finalizeCompleteWorkout();
+        },
+      });
+      return;
+    }
+    const hasActiveSet = session.exercises.some(ex => ex.sets.some(s => s.startedAt && !s.completed));
+    if (hasActiveSet) {
+      setConfirmState({
+        title: t('현재 진행 중인 세트가 남아 있습니다. 완료하지 않고 운동을 마칠까요?'),
+        confirmLabel: t('운동 마침'),
         tone: 'primary',
         onConfirm: () => {
           setConfirmState(null);

@@ -1114,5 +1114,9 @@
   "다음 라운드 전에 컨디션과 자극을 기록하세요.": "Log your RPE and muscle stimulus before the next round.",
   "이전 종목이 아직 완료되지 않았습니다.": "Previous exercise is not finished yet.",
   "이 종목을 먼저 시작할까요?": "Start this exercise first?",
-  "계속 시작": "Start Anyway"
+  "계속 시작": "Start Anyway",
+  "완료된 세트가 있는 종목입니다. 삭제하시겠습니까?": "This exercise has completed sets. Delete it?",
+  "완료된 세트가 없습니다. 그래도 운동을 완료하시겠습니까?": "No sets have been completed. Finish workout anyway?",
+  "현재 진행 중인 세트가 남아 있습니다. 완료하지 않고 운동을 마칠까요?": "There is an active set in progress. Finish workout anyway?",
+  "운동 마침": "Finish Workout"
 }

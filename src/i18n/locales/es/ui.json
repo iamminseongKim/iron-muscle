@@ -1114,5 +1114,9 @@
   "다음 라운드 전에 컨디션과 자극을 기록하세요.": "Registra tu RPE y estímulo muscular antes de la siguiente ronda.",
   "이전 종목이 아직 완료되지 않았습니다.": "El ejercicio anterior aún no ha terminado.",
   "이 종목을 먼저 시작할까요?": "¿Iniciar este ejercicio primero?",
-  "계속 시작": "Iniciar de todos modos"
+  "계속 시작": "Iniciar de todos modos",
+  "완료된 세트가 있는 종목입니다. 삭제하시겠습니까?": "Este ejercicio tiene series completadas. ¿Eliminarlo?",
+  "완료된 세트가 없습니다. 그래도 운동을 완료하시겠습니까?": "No hay series completadas. ¿Finalizar de todos modos?",
+  "현재 진행 중인 세트가 남아 있습니다. 완료하지 않고 운동을 마칠까요?": "Hay una serie en curso. ¿Finalizar sin completarla?",
+  "운동 마침": "Finalizar"
 }

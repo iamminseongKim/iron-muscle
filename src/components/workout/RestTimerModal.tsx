@@ -349,42 +349,51 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
         data-rest-timer-capsule
         className="fixed z-50 touch-none select-none cursor-move animate-fade-in"
       >
-        <div className="bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur-xl border border-black/15 dark:border-white/15 rounded-full pl-3 pr-2 py-1.5 shadow-2xl flex items-center gap-2.5 max-w-[260px] ring-1 ring-black/5 dark:ring-white/10">
+        <div className="bg-surface-elevated/95 backdrop-blur-xl border border-line-subtle rounded-[22px] px-4 py-3 shadow-2xl flex items-center gap-3 min-w-[290px] sm:min-w-[320px] max-w-[calc(100vw-24px)] ring-1 ring-black/5 dark:ring-white/10">
           {/* 드래그 핸들 아이콘 */}
-          <div className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 shrink-0">
-            <GripHorizontal size={14} />
+          <div className="text-ink-tertiary hover:text-ink-primary shrink-0">
+            <GripHorizontal size={16} />
           </div>
 
           {/* 타이머 텍스트 (탭 시 복원) */}
           <button
             type="button"
             onClick={handleCapsuleClick}
-            className="flex items-center gap-2 text-left shrink-0 outline-none"
+            className="flex items-center gap-2.5 text-left flex-1 min-w-0 outline-none"
             title={t("탭하여 크게 보기")}
           >
-            <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+            <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
               isCompleted ? 'bg-accent-bright/20 text-accent-bright' : 'bg-[#FF9500]/15 text-[#FF9500]'
             }`}>
-              <Bell size={13} className={isCompleted ? 'animate-bounce' : ''} />
+              <Bell size={16} className={isCompleted ? 'animate-bounce' : ''} />
             </div>
-            <div className="leading-tight">
-              <span className={`text-[13px] font-black font-mono tabular-nums block ${
-                isCompleted ? 'text-accent-bright' : 'text-[#1D1D1F] dark:text-white'
+            <div className="min-w-0 leading-tight">
+              <span className={`tds-num text-[20px] font-black font-mono block leading-none ${
+                isCompleted ? 'text-accent-bright' : 'text-ink-primary'
               }`}>
                 {isCompleted ? `${t("완료!")} ${elapsedSeconds}s` : formatTime(remainingSeconds)}
               </span>
-              <span className="text-[10px] font-bold text-gray-400 block -mt-0.5 truncate max-w-[80px]">
+              <span className="text-[11px] font-bold text-ink-secondary block mt-1 truncate max-w-[130px]">
                 {isCompleted ? t('휴식 완료') : `${exerciseName || t('운동')} #${setNumber}`}
               </span>
             </div>
           </button>
 
-          {/* 원터치 종료 & 닫기 버튼 */}
-          <div className="flex items-center gap-1 shrink-0 ml-auto">
+          {/* 원터치 시간 추가 / 종료 & 닫기 버튼 */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!isCompleted && (
+              <button
+                type="button"
+                onClick={() => adjustRemaining(15)}
+                className="tds-pressable tds-num min-h-[36px] px-2.5 bg-surface-muted text-ink-primary rounded-full text-xs font-bold"
+              >
+                +15s
+              </button>
+            )}
             <button
               type="button"
               onClick={handleFinish}
-              className="px-2 py-1 bg-accent-bright text-white rounded-full text-[11px] font-extrabold shadow-sm active:scale-95 transition"
+              className="tds-pressable min-h-[36px] px-3.5 bg-accent-bright text-white rounded-full text-xs font-extrabold shadow-sm"
               title={t('휴식 타이머 닫기')}
             >
               {t("종료")}
@@ -392,10 +401,10 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
             <button
               type="button"
               onClick={handleDismiss}
-              className="p-1 text-gray-400 hover:text-black dark:hover:text-white rounded-full transition"
+              className="tds-pressable p-2 text-ink-tertiary hover:text-ink-primary rounded-full"
               title={t("타이머 닫기")}
             >
-              <X size={15} />
+              <X size={16} />
             </button>
           </div>
         </div>
