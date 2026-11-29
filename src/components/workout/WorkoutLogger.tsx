@@ -516,12 +516,41 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     setRestTimerState(prev => ({ ...prev, isOpen: false }));
   };
 
-  const handleStartSet = (exerciseId: string, setId: string) => {
+  const startSetNow = (exerciseId: string, setId: string) => {
     const latest = loadActiveSession();
     if (!latest) return;
     const updated = startWorkoutSet(latest, exerciseId, setId);
     try { saveWithRecovery(updated, 'active'); } catch (error) { showToast(t((error as Error).message), 'error'); return; }
     setRestTimerState(prev => ({ ...prev, isOpen: false }));
+  };
+
+  const handleStartSet = (exerciseId: string, setId: string) => {
+    const latest = loadActiveSession();
+    if (!latest) return;
+    const targetIdx = latest.exercises.findIndex(ex => ex.id === exerciseId);
+    const targetEx = targetIdx >= 0 ? latest.exercises[targetIdx] : undefined;
+    const isFreshExercise = targetEx ? targetEx.sets.every(s => !s.completed && !s.startedAt) : false;
+    const incompletePrev = (targetEx && isFreshExercise)
+      ? latest.exercises.slice(0, targetIdx).find(ex =>
+          !(targetEx.groupId && ex.groupId === targetEx.groupId) && ex.sets.some(s => !s.completed)
+        )
+      : undefined;
+
+    if (incompletePrev) {
+      setConfirmState({
+        title: t('이전 종목이 아직 완료되지 않았습니다.'),
+        description: `${displayExercise(resolveRecordedExercise(incompletePrev))} — ${t('이 종목을 먼저 시작할까요?')}`,
+        confirmLabel: t('계속 시작'),
+        tone: 'primary',
+        onConfirm: () => {
+          setConfirmState(null);
+          startSetNow(exerciseId, setId);
+        },
+      });
+      return;
+    }
+
+    startSetNow(exerciseId, setId);
   };
 
   const applySuggestion = () => {

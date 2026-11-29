@@ -1111,5 +1111,8 @@
   "저장하고 다음 라운드로": "Speichern & nächste Runde",
   "건너뛰고 다음 라운드로": "Überspringen & nächste Runde",
   "저장하고 라운드 마침": "Speichern & beenden",
-  "다음 라운드 전에 컨디션과 자극을 기록하세요.": "Erfasse RPE und Muskelreiz vor der nächsten Runde."
+  "다음 라운드 전에 컨디션과 자극을 기록하세요.": "Erfasse RPE und Muskelreiz vor der nächsten Runde.",
+  "이전 종목이 아직 완료되지 않았습니다.": "Die vorherige Übung ist noch nicht abgeschlossen.",
+  "이 종목을 먼저 시작할까요?": "Diese Übung zuerst starten?",
+  "계속 시작": "Trotzdem starten"
 }

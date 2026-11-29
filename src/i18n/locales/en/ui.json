@@ -1111,5 +1111,8 @@
   "저장하고 다음 라운드로": "Save & Next Round",
   "건너뛰고 다음 라운드로": "Skip & Next Round",
   "저장하고 라운드 마침": "Save & Finish Rounds",
-  "다음 라운드 전에 컨디션과 자극을 기록하세요.": "Log your RPE and muscle stimulus before the next round."
+  "다음 라운드 전에 컨디션과 자극을 기록하세요.": "Log your RPE and muscle stimulus before the next round.",
+  "이전 종목이 아직 완료되지 않았습니다.": "Previous exercise is not finished yet.",
+  "이 종목을 먼저 시작할까요?": "Start this exercise first?",
+  "계속 시작": "Start Anyway"
 }

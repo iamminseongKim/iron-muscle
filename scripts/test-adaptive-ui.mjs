@@ -87,6 +87,7 @@ try {
   });
   await page.reload({ waitUntil: 'networkidle2' });
   await page.click('[data-workout-exercise="row"] button[aria-label="1세트 시작"]');
+  await click('계속 시작');
   saved = await active();
   assert.ok(saved.exercises[1].sets[0].restSeconds >= 10);
   assert.equal(saved.exercises[1].sets[0].restKind, 'transition');
