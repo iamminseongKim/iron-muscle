@@ -115,18 +115,7 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
   const section = 'tds-card p-5 space-y-4';
   const button = 'tds-pressable rounded-[14px] px-4 py-3 bg-accent text-white text-sm font-bold disabled:opacity-40';
   return <div className="max-w-lg mx-auto px-4 pt-4 pb-32 space-y-4">
-    <div>
-      <div className="flex items-center gap-2">
-        <h2 className="text-2xl font-black">{t('마이')}</h2>
-        <span className="text-xs font-black px-2 py-0.5 rounded-full bg-accent/10 text-accent dark:text-accent-light">
-          MY
-        </span>
-      </div>
-      <p className="text-sm text-gray-500 mt-1">{t('내 몸과 운동 환경을 관리하세요.')}</p>
-    </div>
-    <section className={section}>
-      <LanguageSettings />
-    </section>
+    <h2 className="app-page-title">{t('마이')}</h2>
     <AdaptiveSettings />
     {Capacitor.isNativePlatform() && (
       <section className={section}>
@@ -247,10 +236,11 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
     </section>
     <section data-guide-my-settings className={section}>
       <h3 className="font-bold flex items-center gap-2"><Settings size={18}/>{t('앱 설정')}</h3>
+      <LanguageSettings />
       <div className="flex justify-between items-center text-sm min-h-[44px]"><span className="font-medium text-ink-primary">{t('테마')}</span><button onClick={onToggleTheme} className="tds-pressable px-3.5 py-2 rounded-[12px] bg-surface-muted text-ink-primary font-semibold">{t(isDark ? '다크' : '라이트')}</button></div>
-      <div className="flex justify-between items-center gap-3 text-sm min-h-[44px]">
-        <span className="font-medium text-ink-primary">{t('강조 색상')}</span>
-        <div className="flex gap-2" role="group" aria-label={t('강조 색상')}>
+      <div className="space-y-2 text-sm">
+        <span className="block font-medium text-ink-primary">{t('강조 색상')}</span>
+        <div className="flex flex-wrap gap-2" role="group" aria-label={t('강조 색상')}>
           {(['blue', 'green', 'purple'] as const).map(theme => <button key={theme} type="button" aria-pressed={accentTheme === theme}
             onClick={() => onAccentThemeChange(theme)}
             className={`tds-pressable flex items-center gap-2 rounded-[12px] px-3 py-2 font-semibold border transition ${accentTheme === theme ? 'border-accent bg-accent/10 text-accent' : 'border-transparent bg-surface-muted text-ink-secondary'}`}>

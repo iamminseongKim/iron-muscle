@@ -43,33 +43,27 @@ export const HistoryDashboard: React.FC<HistoryDashboardProps> = ({ weightUnit =
 
   return (
     <div className="pb-32 max-w-lg md:max-w-6xl lg:max-w-7xl mx-auto px-4 space-y-4">
+      <h2 className="app-page-title pt-4">{t("통계 & 성장")}</h2>
       {progression.comparisonLimited && <p role="status" className="text-sm text-amber-600">{t('장비 또는 수행 조건이 달라 비교가 제한됩니다.')}</p>}
       <div className="md:grid md:grid-cols-12 md:gap-8 items-start">
         {/* 좌측 패널: 누적 통계, 디로딩 주기화, 종목별 성장 지표 (고정) */}
         <div className="space-y-4 md:col-span-5 lg:col-span-5 md:sticky md:top-16">
           {/* 상단 누적 통계 카드 (헬스케어 통계 스타일) */}
           <div className="soft-surface p-5 bg-white dark:bg-[#1E1B24] space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">{t("나의 트레이닝 통계")}</span>
-              <span className="px-2.5 py-0.5 rounded-full bg-accent-bright/10 text-accent-bright text-[11px] font-extrabold">
-                {t("총")} {totalWorkouts}{t("회 완료")}
-              </span>
-            </div>
-
             <div className="grid grid-cols-3 gap-2 text-center pt-1">
-              <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] p-3 rounded-2xl">
+              <div className="min-w-0 break-words rounded-xl bg-surface-muted p-2.5">
                 <span className="text-[10px] text-gray-400 font-bold block">{t("운동 횟수")}</span>
-                <span className="text-xl font-black text-[#1D1D1F] dark:text-white">{totalWorkouts} <span className="text-xs font-normal text-gray-400">{t("회")}</span></span>
+                <span className="tds-num text-lg font-bold text-ink-primary">{totalWorkouts} <span className="text-xs font-normal text-gray-400">{t("회")}</span></span>
               </div>
 
-              <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] p-3 rounded-2xl">
+              <div className="min-w-0 break-words rounded-xl bg-surface-muted p-2.5">
                 <span className="text-[10px] text-gray-400 font-bold block">{t("누적 볼륨")}</span>
-                <span className="text-xl font-black text-accent">{cumulativeVolume.toLocaleString()} <span className="text-xs font-normal text-gray-400">{weightUnit}</span></span>
+                <span className="tds-num text-lg font-bold text-ink-primary">{cumulativeVolume.toLocaleString()} <span className="text-xs font-normal text-gray-400">{weightUnit}</span></span>
               </div>
 
-              <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] p-3 rounded-2xl">
+              <div className="min-w-0 break-words rounded-xl bg-surface-muted p-2.5">
                 <span className="text-[10px] text-gray-400 font-bold block">{t("누적 반복")}</span>
-                <span className="text-xl font-black text-[#FF9500]">{cumulativeReps.toLocaleString()} <span className="text-xs font-normal text-gray-400">{t("회")}</span></span>
+                <span className="tds-num text-lg font-bold text-ink-primary">{cumulativeReps.toLocaleString()} <span className="text-xs font-normal text-gray-400">{t("회")}</span></span>
               </div>
             </div>
           </div>

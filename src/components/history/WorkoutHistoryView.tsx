@@ -3,7 +3,7 @@ import { copyText } from '../../utils/clipboard';
 import { useLanguage, t, displayExercise } from '../../i18n';
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
-  Calendar, ChevronLeft, ChevronRight, Download, Copy, Check, 
+  ChevronLeft, ChevronRight, Download, Copy, Check,
   Sparkles, Bot, Clock, Dumbbell, Flame, Zap, Trophy, MessageSquare, 
   FileText, ArrowRight, Share2, Layers, Edit3, Trash2, RotateCcw 
 } from 'lucide-react';
@@ -340,18 +340,16 @@ export const WorkoutHistoryView: React.FC<WorkoutHistoryViewProps> = ({ weightUn
   return (
     <div className="pb-32 max-w-lg md:max-w-6xl lg:max-w-7xl mx-auto px-4 space-y-4">
       {/* 상단 헤더 & AI 마크다운 추출 버튼 */}
-      <div className="flex items-center justify-between pt-1">
+      <div className="flex items-start justify-between gap-3 pt-4">
         <div>
-          <h2 className="text-xl font-black text-[#1D1D1F] dark:text-white tracking-tight flex items-center gap-2">
-            <Calendar size={20} className="text-accent" />{t("운동 기록 조회")}</h2>
-          <p className="text-xs text-gray-400">{t("날짜별, 월별, 연별 운동 일지 및 AI 분석 추출")}</p>
+          <h2 className="app-page-title">{t("운동 기록 조회")}</h2>
         </div>
 
         {/* 🤖 AI 분석용 Markdown 추출 버튼 */}
         <button
           type="button"
           onClick={handleOpenAiExport}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-accent to-[#5856D6] hover:opacity-95 text-white rounded-full text-xs font-black shadow-md shadow-accent-900/20 active:scale-98 transition"
+          className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-surface-base px-3 text-xs font-semibold text-accent-strong dark:text-accent-light"
         >
           <Bot size={14} />
           <span>{t("AI 분석 추출")}</span>
@@ -361,7 +359,6 @@ export const WorkoutHistoryView: React.FC<WorkoutHistoryViewProps> = ({ weightUn
       <div className="md:grid md:grid-cols-12 md:gap-8 items-start">
         {/* 좌측 패널 (조회 컨트롤, 캘린더, 통계 요약) */}
         <div className="space-y-4 md:col-span-5 lg:col-span-5 md:sticky md:top-16">
-          <BackupPanel onRestored={(restored,date) => {setSessions(restored);if(date){setSelectedDate(date);setCurrentMonth(date.slice(0,7));setCurrentYear(Number(date.slice(0,4)));setViewScope('daily');}}} />
 
           {/* 뷰 모드 스위처 (일간 / 월간 / 연간) */}
           <div className="flex bg-[#E5E5EA] dark:bg-[#2C2C2E] p-1 rounded-2xl text-xs font-bold">
@@ -977,6 +974,8 @@ export const WorkoutHistoryView: React.FC<WorkoutHistoryViewProps> = ({ weightUn
           )}
         </div>
       </div>
+
+      <BackupPanel onRestored={(restored,date) => {setSessions(restored);if(date){setSelectedDate(date);setCurrentMonth(date.slice(0,7));setCurrentYear(Number(date.slice(0,4)));setViewScope('daily');}}} />
 
       {/* ================= 4. AI 분석용 Markdown 추출 모달 ================= */}
       {isAiExportOpen && (

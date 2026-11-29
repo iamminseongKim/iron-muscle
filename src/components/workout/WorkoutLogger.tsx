@@ -702,7 +702,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
             <Calendar size={13} className="text-accent" />
             {todayDateFormatted}
           </div>
-          <h2 className="text-2xl font-extrabold leading-tight text-ink-primary">{t("오늘의 운동 시작하기")}</h2>
+          <h2 className="app-page-title">{t("오늘의 운동 시작하기")}</h2>
         </div>
 
         {flowMessage && <p role="status" className="text-sm text-accent dark:text-accent-light">{t(flowMessage)}</p>}
@@ -867,7 +867,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
       {drag && <div role="status" className="fixed z-[80] pointer-events-none rounded-2xl px-4 py-3 bg-accent text-white shadow-2xl text-sm font-bold max-w-[80vw]" style={{ left: Math.max(12, Math.min(innerWidth - 220, drag.x - 100)), top: Math.max(12, drag.y - 64) }}>{displayExercise(resolveRecordedExercise(session.exercises.find(ex => ex.id === drag.sourceId)!))}<span className="block text-[11px] font-normal opacity-80">{t('순서를 변경하는 중입니다.')} {drag.targetId && t('여기에 놓기')}</span></div>}
       <div className="md:grid md:grid-cols-12 md:gap-8 items-start">
         {/* 좌측 패널: 세션 정보, 요약 통계, 고정 완료 버튼 */}
-        <div className="space-y-4 md:col-span-5 lg:col-span-5 md:sticky md:top-16">
+        <div className="space-y-3 md:col-span-5 lg:col-span-5 md:sticky md:top-16">
           {suggestion && <div role="status" className="rounded-2xl p-4 bg-accent/10 space-y-2">
             <h4 className="font-bold">{t('다음 세트 제안')}</h4>
             <p className="text-sm">{t(suggestion.reason === 'rpe-high' ? '목표보다 RPE가 높습니다.' : '목표보다 RPE가 낮습니다.')} {suggestion.weight} {session.exercises.find(ex => ex.id === suggestion.exerciseId)?.weightUnit || session.weightUnit || 'kg'} × {suggestion.reps}</p>
@@ -929,7 +929,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
             <button
               type="button"
               onClick={() => setIsReorderModalOpen(true)}
-              className="min-h-[32px] px-2.5 py-1 rounded-lg bg-accent/10 hover:bg-accent/20 text-accent dark:text-accent-light text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+              className="min-h-[32px] px-2.5 py-1 rounded-lg bg-surface-muted hover:bg-accent/10 text-ink-secondary text-xs font-bold transition flex items-center gap-1 cursor-pointer"
             >
               <ArrowUpDown size={13} />
               <span>{t("종목 순서 변경")}</span>

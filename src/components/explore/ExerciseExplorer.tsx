@@ -2,9 +2,9 @@ import { EQUIPMENT_FILTERS, getExerciseEquipment, equipmentLabel } from '../../u
 import { displayExercise, displayMuscle, displayExerciseDescription, displayExerciseInstructions } from '../../i18n';
 import { t } from '../../i18n';
 import { lazy, Suspense } from 'react';
-import React, { useState, useCallback, useEffect, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { 
-  Search, Sparkles, ChevronRight, RotateCcw, BookOpen 
+  Search, ChevronDown, ChevronRight, RotateCcw, BookOpen
 } from 'lucide-react';
 import { Exercise, MuscleTarget, Category, EquipmentType, LOAD_TYPE_LABELS, MOVEMENT_PLANE_LABELS } from '../../types/workout';
 import { rankExercises } from '../../utils/exerciseDiscovery';
@@ -20,6 +20,8 @@ const getEquipmentLabel = (equipment: EquipmentType) => t(equipmentLabel(equipme
 
 export const ExerciseExplorer: React.FC<ExerciseExplorerProps> = ({ onSelectForWorkout, isDark = false }) => {
   const [selectedExercise, setSelectedExercise] = useState<Exercise | null>(() => rankExercises(EXERCISES_DATABASE, '')[0]);
+  const anatomyRef = useRef<HTMLDetailsElement>(null);
+  const [anatomyOpen, setAnatomyOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<Category | 'all'>('all');
   const [selectedEquipment, setSelectedEquipment] = useState<EquipmentType | 'all'>('all');
@@ -75,17 +77,80 @@ export const ExerciseExplorer: React.FC<ExerciseExplorerProps> = ({ onSelectForW
 
   return (
     <div className="pb-32 max-w-lg md:max-w-6xl lg:max-w-7xl mx-auto px-4">
+      <h2 className="app-page-title mb-4 pt-4">{t("운동 탐색")}</h2>
+      <div className="mb-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="tds-num text-xs font-bold text-ink-secondary">{t("운동 종목")} ({filteredExercises.length})</span>
+              {(searchQuery || selectedCategory !== 'all' || selectedEquipment !== 'all' || activeMuscleFilter) && (
+                <button onClick={clearFilters} className="text-xs text-accent hover:underline">
+                  {t("필터 초기화")}
+                </button>
+              )}
+            </div>
+
+        <div className="relative">
+          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label={t("운동 종목 검색...")}
+            placeholder={t("운동 종목 검색...")}
+            className="w-full bg-surface-elevated text-sm text-ink-primary placeholder-ink-tertiary rounded-2xl pl-10 pr-4 py-2.5 border border-line-subtle outline-none focus:border-accent shadow-xs transition"
+          />
+        </div>
+
+        {/* 카테고리 필터 */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs">
+          {(['all', 'chest', 'back', 'legs', 'shoulders', 'arms', 'core', 'fullbody'] as const).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setSelectedCategory(cat)}
+              className={`px-3 py-1.5 rounded-full font-bold whitespace-nowrap transition-all ${
+                selectedCategory === cat
+                  ? 'bg-[#1D1D1F] dark:bg-white text-white dark:text-black shadow-sm'
+                  : 'bg-white dark:bg-[#1C1C1E] text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-white border border-black/5 dark:border-white/5'
+              }`}
+            >
+              {cat === 'all' ? t("전체") : cat === 'chest' ? t("가슴") : cat === 'back' ? t("등") : cat === 'legs' ? t("하체") : cat === 'shoulders' ? t("어깨") : cat === 'arms' ? t("팔") : cat === 'core' ? t("복근") : t("전신")}
+            </button>
+          ))}
+        </div>
+
+        {/* 공통 장비 분류 필터 */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-[11px]">
+          <span className="text-gray-400 font-semibold shrink-0">{t("장비")}:</span>
+          {EQUIPMENT_FILTERS.map(({ id: load, label }) => (
+            <button
+              key={load}
+              type="button"
+              onClick={() => setSelectedEquipment(load)}
+              className={`px-2.5 py-1 rounded-lg font-bold whitespace-nowrap transition-all ${
+                selectedEquipment === load
+                  ? 'bg-accent text-white shadow-xs'
+                  : 'bg-white dark:bg-[#1C1C1E] text-gray-500 dark:text-gray-400 border border-black/5 dark:border-white/5'
+              }`}
+            >
+              {t(label)}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="md:grid md:grid-cols-12 md:gap-8 items-start">
         {/* 좌측 패널 (3D 해부학 모델 & 선택된 운동 상세 정보) */}
-        <div className="space-y-4 md:col-span-5 lg:col-span-5 md:sticky md:top-16">
+        <details data-explore-anatomy ref={anatomyRef} open={anatomyOpen} onToggle={event => setAnatomyOpen(event.currentTarget.open)}
+          className="group scroll-mt-24 rounded-2xl bg-surface-base px-3 md:col-span-5 md:sticky md:top-20">
+          <summary className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 text-sm font-semibold text-ink-primary">
+            {t("해부학 근육 시각화")}
+            <ChevronDown size={16} aria-hidden="true" className="shrink-0 group-open:rotate-180" />
+          </summary>
+          {anatomyOpen && <div className="space-y-3 pb-3">
           {/* 3D 인체 해부학 뷰어 섹션 */}
           <div className="space-y-2">
             <div className="flex items-center justify-between px-1">
               <div>
-                <h2 className="text-base font-extrabold text-[#1D1D1F] dark:text-white flex items-center gap-1.5">
-                  <Sparkles size={16} className="text-accent" />
-                  {t("해부학 근육 시각화")}
-                </h2>
                 <p className="text-xs text-gray-400">
                   {selectedExercise
                     ? `${displayExercise(selectedExercise)} ${t("주동근·협응근")}`
@@ -201,71 +266,11 @@ export const ExerciseExplorer: React.FC<ExerciseExplorerProps> = ({ onSelectForW
               )}
             </div>
           )}
-        </div>
+          </div>}
+        </details>
 
         {/* 우측 패널 (검색 필터 & 종목 리스트) */}
         <div className="space-y-4 md:col-span-7 lg:col-span-7 mt-4 md:mt-0">
-          {/* 검색 & 카테고리 필터 */}
-          <div className="space-y-2 pt-1">
-            <div className="flex items-center justify-between">
-              <span className="tds-num text-xs font-bold text-ink-secondary">{t("운동 종목")} ({filteredExercises.length})</span>
-              {(searchQuery || selectedCategory !== 'all' || selectedEquipment !== 'all' || activeMuscleFilter) && (
-                <button onClick={clearFilters} className="text-xs text-accent hover:underline">
-                  {t("필터 초기화")}
-                </button>
-              )}
-            </div>
-
-        <div className="relative">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label={t("운동 종목 검색...")}
-            placeholder={t("운동 종목 검색...")}
-            className="w-full bg-surface-elevated text-sm text-ink-primary placeholder-ink-tertiary rounded-2xl pl-10 pr-4 py-2.5 border border-line-subtle outline-none focus:border-accent shadow-xs transition"
-          />
-        </div>
-
-        {/* 카테고리 필터 */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs">
-          {(['all', 'chest', 'back', 'legs', 'shoulders', 'arms', 'core', 'fullbody'] as const).map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setSelectedCategory(cat)}
-              className={`px-3 py-1.5 rounded-full font-bold whitespace-nowrap transition-all ${
-                selectedCategory === cat
-                  ? 'bg-[#1D1D1F] dark:bg-white text-white dark:text-black shadow-sm'
-                  : 'bg-white dark:bg-[#1C1C1E] text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-white border border-black/5 dark:border-white/5'
-              }`}
-            >
-              {cat === 'all' ? t("전체") : cat === 'chest' ? t("가슴") : cat === 'back' ? t("등") : cat === 'legs' ? t("하체") : cat === 'shoulders' ? t("어깨") : cat === 'arms' ? t("팔") : cat === 'core' ? t("복근") : t("전신")}
-            </button>
-          ))}
-        </div>
-
-        {/* 공통 장비 분류 필터 */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-[11px]">
-          <span className="text-gray-400 font-semibold shrink-0">{t("장비")}:</span>
-          {EQUIPMENT_FILTERS.map(({ id: load, label }) => (
-            <button
-              key={load}
-              type="button"
-              onClick={() => setSelectedEquipment(load)}
-              className={`px-2.5 py-1 rounded-lg font-bold whitespace-nowrap transition-all ${
-                selectedEquipment === load
-                  ? 'bg-accent text-white shadow-xs'
-                  : 'bg-white dark:bg-[#1C1C1E] text-gray-500 dark:text-gray-400 border border-black/5 dark:border-white/5'
-              }`}
-            >
-              {t(label)}
-            </button>
-          ))}
-        </div>
-      </div>
-
       {activeMuscleFilter && (
         <button type="button" onClick={() => setActiveMuscleFilter(null)} className="text-xs text-accent">
           {displayMuscle(activeMuscleFilter)} {t("필터 해제")} ×
@@ -287,8 +292,9 @@ export const ExerciseExplorer: React.FC<ExerciseExplorerProps> = ({ onSelectForW
               type="button"
               onClick={() => {
                 setSelectedExercise(ex);
+                setAnatomyOpen(true);
                 if (window.innerWidth < 768) {
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  anatomyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }
               }}
               className={`tds-pressable w-full text-left p-3.5 rounded-[18px] transition-colors flex items-center justify-between ${

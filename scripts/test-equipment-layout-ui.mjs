@@ -12,10 +12,10 @@ try {
   for(const safe of [0,34]) {
    await page.evaluate(safe=>{document.querySelector('[data-bottom-navigation]').style.paddingBottom=safe+'px';document.scrollingElement.scrollTo(0,0);},safe);
    await new Promise(r=>setTimeout(r,100));
-   const initial=await page.evaluate(()=>{const b=document.querySelector('[data-workout-start]').closest('button').getBoundingClientRect(),n=document.querySelector('[data-bottom-navigation]').getBoundingClientRect(),g=getComputedStyle(document.querySelector('.glass-dock'));return {buttonBottom:b.bottom,buttonTop:b.top,navTop:n.top,navBottom:n.bottom,navPosition:getComputedStyle(document.querySelector('[data-bottom-navigation]')).position,glass:g.backdropFilter||g.webkitBackdropFilter,scroll:document.documentElement.scrollWidth,width:innerWidth,height:innerHeight};});
+   const initial=await page.evaluate(()=>{const b=document.querySelector('[data-workout-start]').closest('button').getBoundingClientRect(),n=document.querySelector('[data-bottom-navigation]').getBoundingClientRect(),g=getComputedStyle(document.querySelector('[data-bottom-navigation]'));return {buttonBottom:b.bottom,buttonTop:b.top,navTop:n.top,navBottom:n.bottom,navPosition:getComputedStyle(document.querySelector('[data-bottom-navigation]')).position,glass:g.backdropFilter||g.webkitBackdropFilter,scroll:document.documentElement.scrollWidth,width:innerWidth,height:innerHeight};});
    assert.ok(initial.buttonBottom<=initial.navTop-8 || initial.buttonTop>=height,`initial overlap ${JSON.stringify({width,height,safe,...initial})}`);
    assert.equal(initial.navPosition,'fixed');
-   assert.ok(initial.glass.includes('blur'));
+   assert.equal(initial.glass,'none');
    assert.ok(initial.navBottom<=height && initial.scroll<=width);
    await page.evaluate(()=>document.querySelector('[data-workout-start]').scrollIntoView({block:'center'}));
    await new Promise(r=>setTimeout(r,100));
@@ -52,5 +52,5 @@ try {
  await page.evaluate(()=>window.equipmentFixture.picker());await page.waitForSelector('[aria-label="운동 검색"]');await click('스미스');
  const labels=await page.$$eval('button',bs=>bs.filter(b=>b.textContent.includes('Smith')&&b.getClientRects().length).map(b=>b.textContent));assert.ok(labels.length>0);
  assert.deepEqual(errors,[]);
- console.log('PASS: 9 phone/fold/split viewports x 2 safe-area sizes; floating glass dock restored; thumb-reach start button never overlaps dock; custom brand and Smith picker');
+ console.log('PASS: 9 phone/fold/split viewports x 2 safe-area sizes; solid bottom bar; thumb-reach start button never overlaps dock; custom brand and Smith picker');
 } finally { await browser.close(); }

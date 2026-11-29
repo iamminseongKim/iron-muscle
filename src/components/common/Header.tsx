@@ -30,7 +30,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header
-      className="sticky top-0 z-30 bg-surface-canvas/90 backdrop-blur-xl border-b border-line-subtle px-4 pb-3"
+      className="sticky top-0 z-30 bg-surface-base border-b border-line-subtle px-4 pb-3"
       style={{ paddingTop: 'max(10px, env(safe-area-inset-top, 0px))' }}
     >
       <div className="max-w-lg md:max-w-5xl lg:max-w-7xl mx-auto flex items-center justify-between gap-2 min-h-[40px]">
@@ -48,16 +48,12 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onToggleWorkoutTimer}
-            className={`header-control flex items-center gap-2 rounded-xl border px-3 py-1.5 cursor-pointer ${
-              isWorkoutTimerRunning
-                ? 'border-accent/20 bg-accent/10 text-accent-strong dark:text-accent-light'
-                : 'border-orange-500/40 bg-orange-500/10 text-orange-700 dark:text-orange-300'
-            }`}
+            className="workout-clock inline-flex min-h-[44px] items-center gap-2 rounded-lg px-1 text-ink-primary"
             title={isWorkoutTimerRunning ? t('터치하여 운동 시간 일시정지 및 화면 잠금') : t('터치하여 운동 시간 재개')}
           >
-            <span className="text-[11px] font-semibold">{isWorkoutTimerRunning ? t('총운동') : t('일시정지')}</span>
-            <span className="tds-num text-xl font-extrabold leading-none whitespace-nowrap">{formatDuration(totalWorkoutSeconds)}</span>
-            {isWorkoutTimerRunning ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
+            <span className="text-[11px] font-medium text-ink-secondary">{isWorkoutTimerRunning ? t('총운동') : t('일시정지')}</span>
+            <span className="tds-num text-[23px] font-bold leading-none tracking-tight whitespace-nowrap">{formatDuration(totalWorkoutSeconds)}</span>
+            {isWorkoutTimerRunning ? <Pause size={14} className="text-ink-secondary" aria-hidden="true" /> : <Play size={14} className="text-ink-secondary" aria-hidden="true" />}
           </button>
         )}
 
