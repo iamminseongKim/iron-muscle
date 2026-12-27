@@ -5,6 +5,7 @@ logs
 node_modules
 dist
 dist-ssr
+api/_generated/
 *.local
 
 # Editor directories and files

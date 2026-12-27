@@ -37,6 +37,8 @@ const testFiles = [
   'test-calendar.mjs',
   'test-web-features.mjs',
   'test-mobile-resilience.mjs',
+  'test-mcp.mjs',
+  'test-mcp-http.mjs',
 ];
 
 const startTime = Date.now();

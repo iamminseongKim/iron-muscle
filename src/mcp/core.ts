@@ -1,0 +1,633 @@
+import { EXERCISES_DATABASE } from '../data/exercises';
+import { displayExercise, languages, type Language } from '../i18n';
+import type { Category, EquipmentType, Exercise, MuscleTarget, WorkoutSession } from '../types/workout';
+import { summarizeAdaptiveSession } from '../utils/adaptiveAnalysis';
+import { adaptiveExport } from '../utils/adaptiveExport';
+import {
+  AI_ROUTINE_EXAMPLE,
+  buildAiRoutinePrompt,
+  parseImportedWorkout,
+} from '../utils/aiRoutineImport';
+import { calculate1RM, KG_TO_LBS } from '../utils/calculations';
+import { matchesExerciseSearch } from '../utils/exerciseSearch';
+import {
+  MCP_PROTOCOL_VERSION,
+  type JsonRpcErrorResponse,
+  type JsonRpcRequest,
+  type JsonRpcResponse,
+  type McpContext,
+  type McpPromptDefinition,
+  type McpResourceDefinition,
+  type McpToolDefinition,
+  type WorkoutDraftRecord,
+} from './types';
+
+const DEFAULT_SERVER_NAME = 'iron-muscle-mcp';
+const DEFAULT_SERVER_VERSION = '0.1.0';
+
+export const MCP_TOOLS: McpToolDefinition[] = [
+  {
+    name: 'search_exercises',
+    description: 'Search the Iron Muscle exercise catalog (including custom exercises) across all 8 supported languages, aliases, and Korean initials.',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Search text in any supported language, alias, or Korean chosung.' },
+        category: { type: 'string', enum: ['chest', 'back', 'legs', 'shoulders', 'arms', 'core', 'fullbody'] },
+        muscle: { type: 'string', description: 'MuscleTarget ID (e.g., chest, lats, quads, biceps, triceps).' },
+        equipment: { type: 'string', enum: ['smith', 'barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'other'] },
+        locale: { type: 'string', enum: Object.keys(languages), description: 'Display language for exercise names.' },
+        limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
+      },
+    },
+  },
+  {
+    name: 'list_workouts',
+    description: 'List workout sessions filtered by date range, title/program query, programId, or target category.',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'Start date (YYYY-MM-DD, inclusive).' },
+        to: { type: 'string', description: 'End date (YYYY-MM-DD, inclusive).' },
+        query: { type: 'string', description: 'Case-insensitive substring match against session title or notes (e.g., W4D1).' },
+        programId: { type: 'string', description: 'Exact programId match.' },
+        category: { type: 'string', enum: ['chest', 'back', 'legs', 'shoulders', 'arms', 'core', 'fullbody'] },
+        limit: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
+      },
+    },
+  },
+  {
+    name: 'get_workout_detail',
+    description: 'Get full details and adaptive summary for a single workout session by id.',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sessionId: { type: 'string', description: 'Workout session ID.' },
+        locale: { type: 'string', enum: Object.keys(languages) },
+      },
+      required: ['sessionId'],
+    },
+  },
+  {
+    name: 'get_progress_summary',
+    description: 'Summarize volume, completed sets, and estimated 1RM progression over recent sessions (optionally scoped to one exerciseId).',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        exerciseId: { type: 'string', description: 'Optional exerciseId to inspect per-session progression.' },
+        limit: { type: 'integer', minimum: 1, maximum: 60, default: 12 },
+        locale: { type: 'string', enum: Object.keys(languages) },
+      },
+    },
+  },
+  {
+    name: 'get_active_workout',
+    description: 'Return the currently active (in-progress) workout session, or null if none is active.',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        locale: { type: 'string', enum: Object.keys(languages) },
+      },
+    },
+  },
+  {
+    name: 'get_gym_profile',
+    description: 'Return the saved gym equipment profile (available machines, load types, weight units, and settings).',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {},
+    },
+  },
+  {
+    name: 'list_routines',
+    description: 'Return saved reusable workout routines.',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {},
+    },
+  },
+  {
+    name: 'queue_workout_draft',
+    description: 'Validate a workout routine (JSON or Markdown table using the Iron Muscle import schema) and enqueue it into the draft inbox without modifying existing workout history.',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        raw: { type: 'string', description: 'Workout JSON object string or Markdown table following iron://schema/workout-import.' },
+        source: { type: 'string', description: 'Optional caller label (e.g., pickle, muse, dot, assistant).' },
+      },
+      required: ['raw'],
+    },
+  },
+];
+
+export const MCP_RESOURCES: McpResourceDefinition[] = [
+  {
+    uri: 'iron://workouts/recent',
+    name: 'Recent Workouts Export',
+    description: 'Adaptive Markdown export of recent completed workout sessions.',
+    mimeType: 'text/markdown',
+  },
+  {
+    uri: 'iron://profile/gym',
+    name: 'Gym Equipment Profile',
+    description: 'Saved gym machine configurations, load types, and default weight units.',
+    mimeType: 'application/json',
+  },
+  {
+    uri: 'iron://routines/list',
+    name: 'Saved Routines',
+    description: 'Saved reusable Iron Muscle routines.',
+    mimeType: 'application/json',
+  },
+  {
+    uri: 'iron://schema/workout-import',
+    name: 'Workout Import Schema & Guide',
+    description: 'Official prompt specification and JSON example for generating valid Iron Muscle workout drafts.',
+    mimeType: 'text/markdown',
+  },
+];
+
+export const MCP_PROMPTS: McpPromptDefinition[] = [
+  {
+    name: 'plan_today_workout',
+    description: 'Read recent workout history, gym profile, and import schema, then prepare and queue today’s workout draft.',
+    arguments: [
+      { name: 'goal', description: 'Optional session goal (e.g., hypertrophy, strength, recovery).', required: false },
+      { name: 'focus', description: 'Optional target body parts or session label (e.g., W4D1 upper body).', required: false },
+      { name: 'availableMinutes', description: 'Optional time budget in minutes.', required: false },
+      { name: 'locale', description: 'Response language code (default: ko).', required: false },
+    ],
+  },
+  {
+    name: 'review_training_block',
+    description: 'Analyze recent training volume, intensity (RPE), exercise variety, and recovery notes.',
+    arguments: [
+      { name: 'days', description: 'Number of recent days to review (default: 14).', required: false },
+      { name: 'locale', description: 'Response language code (default: ko).', required: false },
+    ],
+  },
+];
+
+function resolveLocale(value: unknown, fallback: Language = 'ko'): Language {
+  if (typeof value === 'string' && value in languages) return value as Language;
+  return fallback;
+}
+
+function resolveCatalog(customExercises: Exercise[]): Exercise[] {
+  const seen = new Set<string>();
+  const catalog: Exercise[] = [];
+  for (const item of [...EXERCISES_DATABASE, ...customExercises]) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    catalog.push(item);
+  }
+  return catalog;
+}
+
+function sortSessionsDesc(sessions: WorkoutSession[]): WorkoutSession[] {
+  return [...sessions].sort((a, b) => `${b.date} ${b.startTime || ''}`.localeCompare(`${a.date} ${a.startTime || ''}`));
+}
+
+function localizedExerciseName(catalog: Exercise[], exerciseId: string, fallbackName: string | undefined, locale: Language): string {
+  const found = catalog.find(item => item.id === exerciseId);
+  if (found) return displayExercise(found, locale);
+  return fallbackName || exerciseId;
+}
+
+function toKg(weight: number, unit?: string): number {
+  return unit === 'lbs' ? weight / KG_TO_LBS : weight;
+}
+
+function rpcError(id: string | number | null, code: number, message: string, data?: unknown): JsonRpcErrorResponse {
+  return { jsonrpc: '2.0', id, error: { code, message, ...(data !== undefined ? { data } : {}) } };
+}
+
+function textResult(data: unknown, isError = false) {
+  return {
+    content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }],
+    ...(isError ? { isError: true } : {}),
+  };
+}
+
+function clampInt(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isInteger(value)) return fallback;
+  return Math.max(min, Math.min(max, value));
+}
+
+async function callTool(name: string, args: Record<string, unknown>, context: McpContext) {
+  const defaultLocale = context.defaultLocale || 'ko';
+  const backup = await context.store.loadBackup();
+  const catalog = resolveCatalog(backup.customExercises || []);
+
+  switch (name) {
+    case 'search_exercises': {
+      const query = typeof args.query === 'string' ? args.query : '';
+      const category = typeof args.category === 'string' ? (args.category as Category) : undefined;
+      const muscle = typeof args.muscle === 'string' ? (args.muscle as MuscleTarget) : undefined;
+      const equipment = typeof args.equipment === 'string' ? (args.equipment as EquipmentType) : undefined;
+      const locale = resolveLocale(args.locale, defaultLocale);
+      const limit = clampInt(args.limit, 20, 1, 50);
+
+      const matches = catalog
+        .filter(item => (!category || item.category === category || item.categories.includes(category)))
+        .filter(item => (!muscle || item.primaryMuscles.includes(muscle) || item.secondaryMuscles.includes(muscle)))
+        .filter(item => (!equipment || item.equipment === equipment))
+        .filter(item => matchesExerciseSearch(item, query))
+        .slice(0, limit)
+        .map(item => ({
+          id: item.id,
+          name: displayExercise(item, locale),
+          nameEn: item.nameEn,
+          category: item.category,
+          equipment: item.equipment,
+          loadType: item.loadType,
+          primaryMuscles: item.primaryMuscles,
+          secondaryMuscles: item.secondaryMuscles,
+        }));
+
+      return textResult({ locale, count: matches.length, exercises: matches });
+    }
+
+    case 'list_workouts': {
+      const from = typeof args.from === 'string' ? args.from : undefined;
+      const to = typeof args.to === 'string' ? args.to : undefined;
+      const query = typeof args.query === 'string' ? args.query.trim().toLowerCase() : '';
+      const programId = typeof args.programId === 'string' ? args.programId : undefined;
+      const category = typeof args.category === 'string' ? (args.category as Category) : undefined;
+      const limit = clampInt(args.limit, 20, 1, 100);
+
+      const filtered = sortSessionsDesc(backup.sessions)
+        .filter(session => (!from || session.date >= from))
+        .filter(session => (!to || session.date <= to))
+        .filter(session => (!programId || session.programId === programId))
+        .filter(session => (!category || session.targetCategories?.includes(category)))
+        .filter(session => {
+          if (!query) return true;
+          const haystack = `${session.title}\n${session.notes || ''}\n${session.sessionGoal || ''}`.toLowerCase();
+          return haystack.includes(query);
+        })
+        .slice(0, limit)
+        .map(session => {
+          const summary = summarizeAdaptiveSession(session);
+          return {
+            id: session.id,
+            title: session.title,
+            date: session.date,
+            completed: session.completed,
+            durationSeconds: session.durationSeconds,
+            programId: session.programId,
+            programWeek: session.programWeek,
+            trainingPhase: session.trainingPhase,
+            exerciseCount: session.exercises.length,
+            totalSets: summary.totalSets,
+            totalVolumeKg: summary.totalVolume,
+            averageRpe: summary.averageRpe,
+          };
+        });
+
+      return textResult({ count: filtered.length, workouts: filtered });
+    }
+
+    case 'get_workout_detail': {
+      const sessionId = typeof args.sessionId === 'string' ? args.sessionId : '';
+      if (!sessionId) return textResult({ error: 'sessionId is required' }, true);
+      const locale = resolveLocale(args.locale, defaultLocale);
+      const session =
+        backup.sessions.find(item => item.id === sessionId) ||
+        (backup.activeSession?.id === sessionId ? backup.activeSession : undefined);
+      if (!session) return textResult({ error: `Workout session not found: ${sessionId}` }, true);
+
+      return textResult({
+        ...session,
+        exercises: session.exercises.map(exercise => ({
+          ...exercise,
+          displayName: localizedExerciseName(catalog, exercise.exerciseId, exercise.exerciseName, locale),
+        })),
+        summary: summarizeAdaptiveSession(session),
+      });
+    }
+
+    case 'get_progress_summary': {
+      const exerciseId = typeof args.exerciseId === 'string' ? args.exerciseId.trim() : undefined;
+      const locale = resolveLocale(args.locale, defaultLocale);
+      const limit = clampInt(args.limit, 12, 1, 60);
+      const completedSessions = sortSessionsDesc(backup.sessions.filter(session => session.completed));
+
+      if (exerciseId) {
+        const history: Array<{
+          sessionId: string;
+          date: string;
+          title: string;
+          sets: number;
+          totalVolumeKg: number;
+          bestWeightKg: number;
+          bestReps: number;
+          estimated1RmKg: number;
+        }> = [];
+
+        for (const session of completedSessions) {
+          const matchingExercises = session.exercises.filter(ex => ex.exerciseId === exerciseId);
+          if (!matchingExercises.length) continue;
+
+          let sets = 0;
+          let totalVolumeKg = 0;
+          let bestWeightKg = 0;
+          let bestReps = 0;
+          let estimated1RmKg = 0;
+
+          for (const exercise of matchingExercises) {
+            const unit = exercise.weightUnit || session.weightUnit || 'kg';
+            for (const set of exercise.sets) {
+              if (!set.completed || set.reps <= 0) continue;
+              const weightKg = toKg(Math.max(0, set.weight), unit);
+              sets += 1;
+              totalVolumeKg += weightKg * set.reps;
+              const e1rm = calculate1RM(weightKg, set.reps, set.rpe ?? null);
+              if (e1rm > estimated1RmKg) estimated1RmKg = e1rm;
+              if (weightKg > bestWeightKg || (weightKg === bestWeightKg && set.reps > bestReps)) {
+                bestWeightKg = Math.round(weightKg * 10) / 10;
+                bestReps = set.reps;
+              }
+            }
+          }
+
+          if (sets > 0) {
+            history.push({
+              sessionId: session.id,
+              date: session.date,
+              title: session.title,
+              sets,
+              totalVolumeKg: Math.round(totalVolumeKg),
+              bestWeightKg,
+              bestReps,
+              estimated1RmKg,
+            });
+          }
+          if (history.length >= limit) break;
+        }
+
+        return textResult({
+          exerciseId,
+          displayName: localizedExerciseName(catalog, exerciseId, undefined, locale),
+          sessions: history,
+        });
+      }
+
+      const recent = completedSessions.slice(0, limit).map(session => {
+        const summary = summarizeAdaptiveSession(session);
+        return {
+          sessionId: session.id,
+          date: session.date,
+          title: session.title,
+          totalSets: summary.totalSets,
+          workingSets: summary.workingSets,
+          totalVolumeKg: summary.totalVolume,
+          averageRpe: summary.averageRpe,
+          muscleWorkingSets: summary.muscleWorkingSets,
+        };
+      });
+      const totalVolumeKg = recent.reduce((sum, item) => sum + item.totalVolumeKg, 0);
+      return textResult({
+        sessionCount: recent.length,
+        totalVolumeKg,
+        sessions: recent,
+      });
+    }
+
+    case 'get_active_workout': {
+      const locale = resolveLocale(args.locale, defaultLocale);
+      if (!backup.activeSession) return textResult({ activeSession: null });
+      return textResult({
+        activeSession: {
+          ...backup.activeSession,
+          exercises: backup.activeSession.exercises.map(exercise => ({
+            ...exercise,
+            displayName: localizedExerciseName(catalog, exercise.exerciseId, exercise.exerciseName, locale),
+          })),
+        },
+      });
+    }
+
+    case 'get_gym_profile': {
+      return textResult({ gymProfile: backup.gymProfile || null });
+    }
+
+    case 'list_routines': {
+      return textResult({ count: backup.routines?.length || 0, routines: backup.routines || [] });
+    }
+
+    case 'queue_workout_draft': {
+      const raw = typeof args.raw === 'string' ? args.raw : '';
+      const source = typeof args.source === 'string' && args.source.trim() ? args.source.trim() : 'mcp';
+      if (!raw.trim()) return textResult({ error: 'raw workout JSON or Markdown is required' }, true);
+
+      try {
+        const parsed = parseImportedWorkout(raw, catalog);
+        const draft: WorkoutDraftRecord = {
+          id: crypto.randomUUID(),
+          createdAt: new Date().toISOString(),
+          source,
+          status: 'pending',
+          workout: parsed,
+        };
+        const saved = await context.store.queueDraft(draft);
+        return textResult({
+          queued: true,
+          draftId: saved.id,
+          status: saved.status,
+          title: saved.workout.title,
+          exerciseCount: saved.workout.exercises.length,
+          unresolvedExercises: saved.workout.exercises
+            .filter(ex => !ex.exerciseId)
+            .map(ex => ex.sourceName),
+          ignoredFields: saved.workout.ignoredFields || [],
+        });
+      } catch (error) {
+        return textResult(
+          { error: error instanceof Error ? error.message : 'Invalid workout routine payload' },
+          true
+        );
+      }
+    }
+
+    default:
+      throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32601 });
+  }
+}
+
+async function readResource(uri: string, context: McpContext) {
+  const defaultLocale = context.defaultLocale || 'ko';
+  const backup = await context.store.loadBackup();
+
+  switch (uri) {
+    case 'iron://workouts/recent': {
+      const recent = sortSessionsDesc(backup.sessions.filter(s => s.completed)).slice(0, 10);
+      const markdown = adaptiveExport(recent, defaultLocale, backup.sessions);
+      return {
+        contents: [{ uri, mimeType: 'text/markdown', text: markdown }],
+      };
+    }
+    case 'iron://profile/gym': {
+      return {
+        contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(backup.gymProfile || null, null, 2) }],
+      };
+    }
+    case 'iron://routines/list': {
+      return {
+        contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(backup.routines || [], null, 2) }],
+      };
+    }
+    case 'iron://schema/workout-import': {
+      const text = `${buildAiRoutinePrompt()}\n\n### Example JSON\n\`\`\`json\n${AI_ROUTINE_EXAMPLE}\n\`\`\``;
+      return {
+        contents: [{ uri, mimeType: 'text/markdown', text }],
+      };
+    }
+    default:
+      throw Object.assign(new Error(`Unknown resource: ${uri}`), { code: -32002 });
+  }
+}
+
+function getPrompt(name: string, args: Record<string, unknown>, context: McpContext) {
+  const locale = resolveLocale(args.locale, context.defaultLocale || 'ko');
+  switch (name) {
+    case 'plan_today_workout': {
+      const goal = typeof args.goal === 'string' && args.goal.trim() ? args.goal.trim() : 'balanced progression';
+      const focus = typeof args.focus === 'string' && args.focus.trim() ? args.focus.trim() : 'next appropriate session';
+      const minutes = typeof args.availableMinutes === 'string' && args.availableMinutes.trim() ? args.availableMinutes.trim() : '60';
+      return {
+        description: 'Plan today’s workout using recent history and queue it as a draft.',
+        messages: [
+          {
+            role: 'user',
+            content: {
+              type: 'text',
+              text: [
+                `Respond in locale "${locale}".`,
+                `1. Read recent workouts via \`list_workouts\` or resource \`iron://workouts/recent\`.`,
+                `2. Read available machines via \`get_gym_profile\` and import schema via \`iron://schema/workout-import\`.`,
+                `3. Design a single workout session for focus="${focus}", goal="${goal}", availableMinutes=${minutes}. Do NOT auto-assign machineBrand values and do NOT invent exerciseId values unless verified via \`search_exercises\`.`,
+                `4. Call \`queue_workout_draft\` with valid JSON so the user can preview and start it inside Iron Muscle.`,
+              ].join('\n'),
+            },
+          },
+        ],
+      };
+    }
+    case 'review_training_block': {
+      const days = typeof args.days === 'string' && args.days.trim() ? args.days.trim() : '14';
+      return {
+        description: 'Review recent training block volume, intensity, and balance.',
+        messages: [
+          {
+            role: 'user',
+            content: {
+              type: 'text',
+              text: [
+                `Respond in locale "${locale}".`,
+                `Analyze the last ${days} days of completed workouts using \`list_workouts\`, \`get_progress_summary\`, and \`iron://workouts/recent\`.`,
+                `Summarize total volume, muscle group distribution, RPE trends, potential fatigue signals, and practical recommendations for the next session.`,
+              ].join('\n'),
+            },
+          },
+        ],
+      };
+    }
+    default:
+      throw Object.assign(new Error(`Unknown prompt: ${name}`), { code: -32602 });
+  }
+}
+
+export async function handleMcpRequest(
+  request: JsonRpcRequest,
+  context: McpContext
+): Promise<JsonRpcResponse | null> {
+  const id = request.id ?? null;
+
+  if (!request || request.jsonrpc !== '2.0' || typeof request.method !== 'string') {
+    return rpcError(id, -32600, 'Invalid JSON-RPC request');
+  }
+
+  // Notifications have no id and expect no response.
+  if (request.method.startsWith('notifications/')) {
+    return null;
+  }
+
+  const params = request.params && typeof request.params === 'object' ? request.params : {};
+
+  try {
+    switch (request.method) {
+      case 'initialize':
+        return {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            protocolVersion: MCP_PROTOCOL_VERSION,
+            capabilities: {
+              tools: {},
+              resources: {},
+              prompts: {},
+            },
+            serverInfo: {
+              name: context.serverName || DEFAULT_SERVER_NAME,
+              version: context.serverVersion || DEFAULT_SERVER_VERSION,
+            },
+          },
+        };
+
+      case 'ping':
+        return { jsonrpc: '2.0', id, result: {} };
+
+      case 'tools/list':
+        return { jsonrpc: '2.0', id, result: { tools: MCP_TOOLS } };
+
+      case 'tools/call': {
+        const toolName = typeof params.name === 'string' ? params.name : '';
+        const toolArgs = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
+          ? (params.arguments as Record<string, unknown>)
+          : {};
+        if (!toolName) return rpcError(id, -32602, 'Tool name is required');
+        const result = await callTool(toolName, toolArgs, context);
+        return { jsonrpc: '2.0', id, result };
+      }
+
+      case 'resources/list':
+        return { jsonrpc: '2.0', id, result: { resources: MCP_RESOURCES } };
+
+      case 'resources/read': {
+        const uri = typeof params.uri === 'string' ? params.uri : '';
+        if (!uri) return rpcError(id, -32602, 'Resource uri is required');
+        const result = await readResource(uri, context);
+        return { jsonrpc: '2.0', id, result };
+      }
+
+      case 'prompts/list':
+        return { jsonrpc: '2.0', id, result: { prompts: MCP_PROMPTS } };
+
+      case 'prompts/get': {
+        const promptName = typeof params.name === 'string' ? params.name : '';
+        const promptArgs = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
+          ? (params.arguments as Record<string, unknown>)
+          : {};
+        if (!promptName) return rpcError(id, -32602, 'Prompt name is required');
+        const result = getPrompt(promptName, promptArgs, context);
+        return { jsonrpc: '2.0', id, result };
+      }
+
+      default:
+        return rpcError(id, -32601, `Method not found: ${request.method}`);
+    }
+  } catch (error) {
+    const code = typeof (error as { code?: unknown })?.code === 'number' ? (error as { code: number }).code : -32603;
+    const message = error instanceof Error ? error.message : 'Internal server error';
+    return rpcError(id, code, message);
+  }
+}

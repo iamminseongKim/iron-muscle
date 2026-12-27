@@ -1,0 +1,209 @@
+import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
+import { build } from 'esbuild';
+
+globalThis.crypto ??= webcrypto;
+
+const built = await build({
+  stdin: {
+    contents: [
+      "export * from './src/mcp/core';",
+      "export { MCP_PROTOCOL_VERSION } from './src/mcp/types';",
+      "export { AI_ROUTINE_EXAMPLE } from './src/utils/aiRoutineImport';",
+    ].join('\n'),
+    resolveDir: process.cwd(),
+  },
+  bundle: true,
+  write: false,
+  platform: 'node',
+  format: 'esm',
+});
+
+const { handleMcpRequest, MCP_PROTOCOL_VERSION, AI_ROUTINE_EXAMPLE } = await import(
+  `data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`
+);
+
+const sampleBackup = {
+  format: 'iron-muscle-backup',
+  version: 1,
+  exportedAt: '2026-12-28T00:00:00.000Z',
+  sessions: [
+    {
+      id: 'sess-w4d1',
+      title: 'W4D1 Upper Body',
+      date: '2026-12-20',
+      startTime: '2026-12-20T09:00:00.000Z',
+      endTime: '2026-12-20T10:00:00.000Z',
+      durationSeconds: 3600,
+      completed: true,
+      weightUnit: 'kg',
+      programId: 'prog-5w',
+      programWeek: 4,
+      targetCategories: ['chest', 'back'],
+      exercises: [
+        {
+          id: 'we-1',
+          exerciseId: 'bench-press',
+          exerciseName: '바벨 벤치프레스',
+          equipmentType: 'barbell',
+          weightUnit: 'kg',
+          sets: [
+            { id: 's-1', setNumber: 1, weight: 80, reps: 8, completed: true, rpe: 8, rpeSource: 'recorded', setType: 'WORKING', provenance: 'recorded' },
+            { id: 's-2', setNumber: 2, weight: 80, reps: 8, completed: true, rpe: 8.5, rpeSource: 'recorded', setType: 'WORKING', provenance: 'recorded' },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'sess-w3d1',
+      title: 'W3D1 Upper Body',
+      date: '2026-12-13',
+      startTime: '2026-12-13T09:00:00.000Z',
+      durationSeconds: 3300,
+      completed: true,
+      weightUnit: 'kg',
+      programId: 'prog-5w',
+      programWeek: 3,
+      targetCategories: ['chest'],
+      exercises: [
+        {
+          id: 'we-2',
+          exerciseId: 'bench-press',
+          exerciseName: '바벨 벤치프레스',
+          equipmentType: 'barbell',
+          weightUnit: 'kg',
+          sets: [
+            { id: 's-3', setNumber: 1, weight: 75, reps: 8, completed: true, rpe: 8, rpeSource: 'recorded', setType: 'WORKING', provenance: 'recorded' },
+          ],
+        },
+      ],
+    },
+  ],
+  customExercises: [
+    {
+      id: 'custom-belt-squat',
+      name: '벨트 스쿼트',
+      nameEn: 'Belt Squat',
+      category: 'legs',
+      categories: ['legs'],
+      equipment: 'machine',
+      primaryMuscles: ['quads'],
+      secondaryMuscles: ['glutes'],
+      description: 'Custom test exercise',
+      instructions: [],
+      tips: [],
+    },
+  ],
+  activeSession: null,
+  gymProfile: { id: 'gym-1', name: 'Test Gym', machines: [] },
+  routines: [],
+};
+
+const drafts = [];
+const context = {
+  defaultLocale: 'ko',
+  store: {
+    async loadBackup() {
+      return structuredClone(sampleBackup);
+    },
+    async queueDraft(draft) {
+      drafts.push(draft);
+      return draft;
+    },
+    async listDrafts() {
+      return drafts;
+    },
+  },
+};
+
+const call = (method, params, id = 1) => handleMcpRequest({ jsonrpc: '2.0', id, method, params }, context);
+const parseText = res => JSON.parse(res.result.content[0].text);
+
+// Protocol lifecycle
+const init = await call('initialize', { protocolVersion: MCP_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'test', version: '1.0' } });
+assert.equal(init.result.protocolVersion, MCP_PROTOCOL_VERSION);
+assert.equal(init.result.serverInfo.name, 'iron-muscle-mcp');
+assert.ok(init.result.capabilities.tools);
+assert.ok(init.result.capabilities.resources);
+assert.ok(init.result.capabilities.prompts);
+
+assert.equal(await handleMcpRequest({ jsonrpc: '2.0', method: 'notifications/initialized' }, context), null);
+assert.deepEqual((await call('ping')).result, {});
+
+const unknownMethod = await call('unknown/method');
+assert.equal(unknownMethod.error.code, -32601);
+
+// Discovery lists
+const tools = (await call('tools/list')).result.tools;
+assert.equal(tools.length, 8);
+const resources = (await call('resources/list')).result.resources;
+assert.equal(resources.length, 4);
+const prompts = (await call('prompts/list')).result.prompts;
+assert.equal(prompts.length, 2);
+
+// search_exercises (ko + en + custom)
+const searchKo = parseText(await call('tools/call', { name: 'search_exercises', arguments: { query: '벤치프레스', locale: 'ko' } }));
+assert.ok(searchKo.count >= 1);
+assert.ok(searchKo.exercises.some(e => e.id === 'bench-press'));
+
+const searchEn = parseText(await call('tools/call', { name: 'search_exercises', arguments: { query: 'Barbell Bench Press', locale: 'en' } }));
+assert.ok(searchEn.exercises.some(e => e.id === 'bench-press'));
+
+const searchCustom = parseText(await call('tools/call', { name: 'search_exercises', arguments: { query: 'Belt Squat', locale: 'en' } }));
+assert.ok(searchCustom.exercises.some(e => e.id === 'custom-belt-squat'));
+
+// list_workouts
+const listed = parseText(await call('tools/call', { name: 'list_workouts', arguments: { query: 'W4D1' } }));
+assert.equal(listed.count, 1);
+assert.equal(listed.workouts[0].id, 'sess-w4d1');
+
+// get_workout_detail
+const detail = parseText(await call('tools/call', { name: 'get_workout_detail', arguments: { sessionId: 'sess-w4d1' } }));
+assert.equal(detail.title, 'W4D1 Upper Body');
+assert.equal(detail.summary.totalSets, 2);
+assert.equal(detail.summary.totalVolumeKg ?? detail.summary.totalVolume, 1280);
+
+// Missing workout returns isError
+const missing = await call('tools/call', { name: 'get_workout_detail', arguments: { sessionId: 'does-not-exist' } });
+assert.equal(missing.result.isError, true);
+
+// get_progress_summary
+const progress = parseText(await call('tools/call', { name: 'get_progress_summary', arguments: { exerciseId: 'bench-press' } }));
+assert.equal(progress.sessions.length, 2);
+assert.ok(progress.sessions[0].estimated1RmKg > progress.sessions[1].estimated1RmKg);
+
+// get_active_workout, get_gym_profile, list_routines
+assert.equal(parseText(await call('tools/call', { name: 'get_active_workout', arguments: {} })).activeSession, null);
+assert.equal(parseText(await call('tools/call', { name: 'get_gym_profile', arguments: {} })).gymProfile.name, 'Test Gym');
+assert.equal(parseText(await call('tools/call', { name: 'list_routines', arguments: {} })).count, 0);
+
+// queue_workout_draft: valid payload queued without mutating sampleBackup or adding brand
+const queued = parseText(await call('tools/call', { name: 'queue_workout_draft', arguments: { raw: AI_ROUTINE_EXAMPLE, source: 'pickle' } }));
+assert.equal(queued.queued, true);
+assert.equal(queued.status, 'pending');
+assert.equal(drafts.length, 1);
+assert.equal(drafts[0].source, 'pickle');
+assert.equal(drafts[0].workout.exercises[0].machineBrand, undefined);
+assert.equal(sampleBackup.sessions.length, 2, 'existing sessions must remain untouched');
+
+// queue_workout_draft: invalid payload rejected
+const invalidDraft = await call('tools/call', { name: 'queue_workout_draft', arguments: { raw: '{"broken": true}' } });
+assert.equal(invalidDraft.result.isError, true);
+assert.equal(drafts.length, 1);
+
+// Resources
+for (const resource of resources) {
+  const res = await call('resources/read', { uri: resource.uri });
+  assert.equal(res.result.contents[0].uri, resource.uri);
+  assert.ok(res.result.contents[0].text.length > 0);
+}
+
+// Prompts
+const planPrompt = await call('prompts/get', { name: 'plan_today_workout', arguments: { focus: 'W4D2 Lower', locale: 'ko' } });
+assert.ok(planPrompt.result.messages[0].content.text.includes('W4D2 Lower'));
+assert.ok(planPrompt.result.messages[0].content.text.includes('queue_workout_draft'));
+
+const reviewPrompt = await call('prompts/get', { name: 'review_training_block', arguments: { days: '14', locale: 'ko' } });
+assert.ok(reviewPrompt.result.messages[0].content.text.includes('14'));
+
+console.log('MCP core protocol, tools, resources, and prompts tests passed');

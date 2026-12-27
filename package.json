@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "test": "node scripts/run-all-tests.mjs",
-    "build": "tsc && vite build && node scripts/compact-models.mjs && node scripts/build-offline.mjs",
+    "build:mcp": "node scripts/build-mcp.mjs",
+    "build": "tsc && vite build && node scripts/compact-models.mjs && node scripts/build-offline.mjs && node scripts/build-mcp.mjs",
     "preview": "vite preview",
     "cap:sync": "cap sync",
     "cap:android": "cap open android",
