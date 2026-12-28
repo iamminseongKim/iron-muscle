@@ -18,6 +18,13 @@ server {
         proxy_pass http://127.0.0.1:8787;
     }
 
+    # Workout history uploads from the app.
+    location = /api/backup {
+        client_max_body_size 12m;
+        limit_req zone=iron_mcp burst=10 nodelay;
+        proxy_pass http://127.0.0.1:8787;
+    }
+
     # Invitation and password links are secrets, so keep them out of the log.
     location /link/ {
         access_log off;

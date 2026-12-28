@@ -156,6 +156,12 @@ assert.ok(searchCustom.exercises.some(e => e.id === 'custom-belt-squat'));
 const listed = parseText(await call('tools/call', { name: 'list_workouts', arguments: { query: 'W4D1' } }));
 assert.equal(listed.count, 1);
 assert.equal(listed.workouts[0].id, 'sess-w4d1');
+assert.equal(listed.dataAsOf, sampleBackup.exportedAt);
+
+// Synced copies do not offer the in-progress workout
+const synced = (method, params) => handleMcpRequest({ jsonrpc: '2.0', id: 1, method, params }, { ...context, omitActiveWorkout: true });
+assert.ok(!(await synced('tools/list')).result.tools.some(tool => tool.name === 'get_active_workout'));
+assert.equal((await synced('tools/call', { name: 'get_active_workout', arguments: {} })).error.code, -32601);
 
 // get_workout_detail
 const detail = parseText(await call('tools/call', { name: 'get_workout_detail', arguments: { sessionId: 'sess-w4d1' } }));

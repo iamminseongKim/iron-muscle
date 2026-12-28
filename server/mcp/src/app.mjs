@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { handleMcpHttpRequest } from '../_generated/core.mjs';
+import { createApi } from './api.mjs';
 import { AccountError, authenticate, createLimiter, findLink, findUser, redeemLink } from './accounts.mjs';
 import { createUserStore } from './db.mjs';
 import { createProvider, MCP_SCOPES } from './oidc.mjs';
@@ -64,6 +65,8 @@ export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.1.0' })
     return { allowed: allowed.every(Boolean), succeeded: () => loginLimits.pair.clear(pair) };
   }
 
+  const handleApi = createApi({ db, mcpUrl, serverVersion, readBody, sendJson, mayAttemptLogin });
+
   async function handleMcp(req, res) {
     const body = req.method === 'POST' ? await readBody(req, MCP_LIMIT) : undefined;
     const result = await handleMcpHttpRequest({ method: req.method, headers: req.headers, body }, {
@@ -75,6 +78,8 @@ export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.1.0' })
           store: createUserStore(db, token.accountId),
           scopes: (token.scope || '').split(' '),
           serverVersion,
+          // The app uploads finished workouts, so an in-progress session would always be out of date.
+          omitActiveWorkout: true,
         };
       },
     });
@@ -158,6 +163,7 @@ export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.1.0' })
 
     if (pathname === '/healthz') return sendJson(res, 200, { ok: true });
     if (pathname === '/mcp') return handleMcp(req, res);
+    if (parts[0] === 'api' && parts.length <= 3) return handleApi(req, res, parts.slice(1));
     if (pathname === '/.well-known/oauth-protected-resource' || pathname === '/.well-known/oauth-protected-resource/mcp') {
       return sendJson(res, 200, {
         resource: mcpUrl,
@@ -181,6 +187,7 @@ export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.1.0' })
       if (status === 500) console.error(error);
       if (res.headersSent) return res.destroy();
       if (status === 413) res.setHeader('Connection', 'close');
+      if (req.url.startsWith('/api/')) return sendJson(res, status, { error: `http_${status}` }, { 'Access-Control-Allow-Origin': '*' });
       if (req.url.startsWith('/mcp')) return sendJson(res, status, { jsonrpc: '2.0', id: null, error: { code: -32000, message: status === 500 ? 'Internal server error' : error.message } });
       return sendPage(res, status, errorPage(req.headers['accept-language'], expired ? 'session_expired' : `http_${status}`));
     });

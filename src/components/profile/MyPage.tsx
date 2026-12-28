@@ -1,6 +1,7 @@
 import { countGymEquipment } from '../../utils/gymStorage';
 import { AppUpdates } from './AppUpdates';
 import { AdaptiveSettings } from './AdaptiveSettings';
+import { AiConnection } from './AiConnection';
 import { Capacitor } from '@capacitor/core';
 import { RoutineLibrary } from '../library/RoutineLibrary';
 import { RecoveryPanel } from '../library/RecoveryPanel';
@@ -117,6 +118,7 @@ export function MyPage({ isDark, onToggleTheme, accentTheme, onAccentThemeChange
   return <div className="max-w-lg mx-auto px-4 pt-4 pb-32 space-y-4">
     <h2 className="app-page-title">{t('마이')}</h2>
     <AdaptiveSettings />
+    <AiConnection />
     {Capacitor.isNativePlatform() && (
       <section className={section}>
         <h3 className="font-bold text-ink-primary">{t('휴식 타이머 정시 알림')}</h3>

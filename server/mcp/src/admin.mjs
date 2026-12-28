@@ -1,14 +1,14 @@
-import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createLink, findUserByName, revokeAccess } from './accounts.mjs';
 import { loadConfig } from './config.mjs';
 import { openDatabase, saveBackup } from './db.mjs';
+import { addClient } from './setup.mjs';
 
 const USAGE = `Usage: node src/admin.mjs <command>
   invite                          Create a one-time sign-up link (72 hours)
   reset <user>                    Create a one-time password link; using it ends all connections
   users                           List accounts
-  revoke <user>                   Disconnect every AI app and session of a user
+  revoke <user>                   Disconnect every AI app and device of a user
   delete-user <user> --yes        Delete an account with its backup and drafts
   clients                         List registered AI apps
   add-client <name> <redirect-uri>... [--secret-post | --secret-basic]
@@ -69,16 +69,7 @@ switch (command) {
       if (protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(hostname)) fail(`Redirect must use https: ${redirect}`);
     }
     const method = flags.has('--secret-post') ? 'client_secret_post' : flags.has('--secret-basic') ? 'client_secret_basic' : 'none';
-    const metadata = {
-      client_id: randomUUID(),
-      client_name: name,
-      redirect_uris: redirects,
-      grant_types: ['authorization_code', 'refresh_token'],
-      response_types: ['code'],
-      token_endpoint_auth_method: method,
-      ...(method === 'none' ? {} : { client_secret: randomBytes(32).toString('base64url') }),
-    };
-    db.prepare('insert into clients (id, metadata, created_at) values (?, ?, ?)').run(metadata.client_id, JSON.stringify(metadata), Date.now());
+    const metadata = addClient(db, { name, redirects, method });
     console.log(`Client ID: ${metadata.client_id}`);
     if (metadata.client_secret) console.log(`Client secret: ${metadata.client_secret}`);
     break;

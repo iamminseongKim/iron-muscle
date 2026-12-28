@@ -1,0 +1,128 @@
+import { authenticate, createDevice, findDevice } from './accounts.mjs';
+import { saveBackup, transaction } from './db.mjs';
+
+export const API_VERSION = 1;
+const LOGIN_LIMIT = 8 * 1024;
+const BACKUP_LIMIT = 12 * 1024 * 1024;
+
+// Requests carry a token instead of cookies, so any app origin (web, Android, iOS) may call.
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Max-Age': '86400',
+};
+
+/** API used by the Iron Muscle app. AI tokens are not accepted here, and device tokens are not accepted by /mcp. */
+export function createApi({ db, mcpUrl, serverVersion, readBody, sendJson, mayAttemptLogin }) {
+  const summary = row => row && {
+    revision: row.revision,
+    updatedAt: new Date(row.updated_at).toISOString(),
+    sessions: row.sessions,
+  };
+  const backupOf = userId => summary(db.prepare(
+    "select revision, updated_at, json_array_length(payload, '$.sessions') as sessions from backups where user_id = ?"
+  ).get(userId));
+
+  function status(user) {
+    return {
+      username: user.username,
+      mcpUrl,
+      backup: backupOf(user.id) ?? null,
+      clients: db.prepare("select id, json_extract(metadata, '$.client_name') as name from clients order by created_at").all(),
+      connections: db.prepare(`select clients.id, json_extract(clients.metadata, '$.client_name') as name,
+        max(json_extract(oidc.payload, '$.iat')) as connected
+        from oidc join clients on clients.id = json_extract(oidc.payload, '$.clientId')
+        where oidc.model = 'Grant' and oidc.account_id = ? group by clients.id order by connected desc`)
+        .all(user.id).map(({ id, name, connected }) => ({ id, name, connectedAt: new Date(connected * 1000).toISOString() })),
+    };
+  }
+
+  return async function handleApi(req, res, path) {
+    const reply = (code, value) => sendJson(res, code, value, CORS);
+    const fail = (code, error, extra) => reply(code, { error, ...extra });
+    const json = async limit => {
+      try {
+        const value = JSON.parse(await readBody(req, limit));
+        return value && typeof value === 'object' ? value : {};
+      } catch (error) {
+        if (error.status) throw error;
+        return {};
+      }
+    };
+
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, CORS);
+      return res.end();
+    }
+    const [resource, id] = path;
+    const route = `${req.method} ${resource}${id === undefined ? '' : '/:id'}`;
+
+    if (route === 'GET info') return reply(200, { name: 'iron-muscle-mcp', api: API_VERSION, version: serverVersion });
+
+    if (route === 'POST login') {
+      const body = await json(LOGIN_LIMIT);
+      const username = typeof body.username === 'string' ? body.username : '';
+      const attempt = mayAttemptLogin(req, username);
+      if (!attempt.allowed) return fail(429, 'rate_limited');
+      const user = await authenticate(db, username, typeof body.password === 'string' ? body.password : '');
+      if (!user) return fail(401, 'invalid_credentials');
+      attempt.succeeded();
+      return reply(200, { token: createDevice(db, user.id), ...status(user) });
+    }
+
+    const device = findDevice(db, req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1]);
+    if (!device) return fail(401, 'unauthorized');
+    const user = { id: device.user_id, username: device.username };
+
+    switch (route) {
+      case 'GET status':
+        return reply(200, status(user));
+
+      case 'PUT backup': {
+        const body = await json(BACKUP_LIMIT);
+        let result;
+        try {
+          result = saveBackup(db, user.id, JSON.stringify(body.backup ?? null), { deviceId: device.id, baseRevision: body.baseRevision });
+        } catch {
+          return fail(400, 'invalid_backup');
+        }
+        return result.saved ? reply(200, backupOf(user.id)) : fail(409, 'conflict', { backup: backupOf(user.id) });
+      }
+
+      case 'GET drafts':
+        return reply(200, {
+          drafts: db.prepare("select id, created_at, source, workout from drafts where user_id = ? and status = 'pending' order by created_at desc")
+            .all(user.id).map(row => ({ id: row.id, createdAt: row.created_at, source: row.source, workout: JSON.parse(row.workout) })),
+        });
+
+      case 'POST drafts/:id': {
+        const { status: next } = await json(LOGIN_LIMIT);
+        if (next !== 'accepted' && next !== 'dismissed') return fail(400, 'invalid_status');
+        // Repeating a request is harmless: a draft that is already resolved keeps its first result.
+        db.prepare("update drafts set status = ? where id = ? and user_id = ? and status = 'pending'").run(next, id, user.id);
+        return reply(200, { ok: true });
+      }
+
+      case 'DELETE connections/:id':
+        db.prepare("delete from oidc where account_id = ? and json_extract(payload, '$.clientId') = ?").run(user.id, id);
+        return reply(200, status(user));
+
+      case 'DELETE data':
+        transaction(db, () => {
+          db.prepare('delete from backups where user_id = ?').run(user.id);
+          db.prepare('delete from drafts where user_id = ?').run(user.id);
+          db.prepare('delete from devices where user_id = ?').run(user.id);
+          db.prepare('delete from oidc where account_id = ?').run(user.id);
+        });
+        return reply(200, { ok: true });
+
+      case 'POST logout':
+        db.prepare('delete from devices where id = ?').run(device.id);
+        return reply(200, { ok: true });
+
+      default:
+        return fail(404, 'not_found');
+    }
+  };
+}

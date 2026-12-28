@@ -79,6 +79,8 @@ export interface McpContext {
   store: McpStore;
   /** Scopes granted to the caller. Omit only for trusted owner access (local stdio, single-user token). */
   scopes?: readonly string[];
+  /** Hides get_active_workout when the store holds a synced copy that cannot reflect a live session. */
+  omitActiveWorkout?: boolean;
   defaultLocale?: Language;
   serverName?: string;
   serverVersion?: string;

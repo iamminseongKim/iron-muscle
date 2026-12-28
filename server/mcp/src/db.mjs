@@ -21,10 +21,17 @@ create table if not exists clients (
   metadata text not null,
   created_at integer not null
 ) strict;
+create table if not exists devices (
+  id text primary key,
+  user_id text not null references users(id) on delete cascade,
+  token_hash text not null unique,
+  created_at integer not null
+) strict;
 create table if not exists backups (
   user_id text primary key references users(id) on delete cascade,
   payload text not null,
   revision integer not null default 1,
+  device_id text references devices(id) on delete set null,
   updated_at integer not null
 ) strict;
 create table if not exists drafts (
@@ -145,9 +152,19 @@ export function createUserStore(db, userId) {
   };
 }
 
-export function saveBackup(db, userId, raw) {
+/**
+ * Replaces a user's copy. With a device, the copy must be the one that device last saw, unless the same
+ * device wrote it: a lost response must not look like a conflict with itself.
+ */
+export function saveBackup(db, userId, raw, { deviceId = null, baseRevision = null } = {}) {
   const payload = JSON.stringify(parseBackup(raw));
-  db.prepare(`insert into backups (user_id, payload, updated_at) values (?, ?, ?)
-    on conflict (user_id) do update set payload = excluded.payload, revision = revision + 1, updated_at = excluded.updated_at`)
-    .run(userId, payload, Date.now());
+  return transaction(db, () => {
+    const stored = db.prepare('select revision, device_id from backups where user_id = ?').get(userId);
+    if (deviceId && stored && stored.device_id !== deviceId && stored.revision !== baseRevision) return { saved: false };
+    db.prepare(`insert into backups (user_id, payload, device_id, updated_at) values (?, ?, ?, ?)
+      on conflict (user_id) do update set payload = excluded.payload, revision = revision + 1,
+        device_id = excluded.device_id, updated_at = excluded.updated_at`)
+      .run(userId, payload, deviceId, Date.now());
+    return { saved: true };
+  });
 }

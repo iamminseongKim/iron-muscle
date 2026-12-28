@@ -40,6 +40,7 @@ const testFiles = [
   'test-mcp.mjs',
   'test-mcp-http.mjs',
   'test-mcp-stdio.mjs',
+  'test-server-sync.mjs',
 ];
 
 const startTime = Date.now();

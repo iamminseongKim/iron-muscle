@@ -31,6 +31,7 @@ import { GroupRoundModal } from './GroupRoundModal';
 import { HoldToCompleteButton } from './HoldToCompleteButton';
 import { RepeatWorkoutPanel } from './RepeatWorkoutPanel';
 import { AiRoutineImportPanel } from './AiRoutineImportPanel';
+import { DraftInbox } from './DraftInbox';
 import { WorkoutCompleteSummary } from './WorkoutCompleteSummary';
 import { ReorderExercisesModal } from './ReorderExercisesModal';
 import { repeatWorkout, moveWorkoutExercise, reorderWorkoutExercise, replaceWorkoutExercise } from '../../utils/workoutFlow';
@@ -721,6 +722,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
             <ArrowRight size={20} />
           </button>
         </div>
+        <DraftInbox onStart={handleImportedWorkout} />
         <AiRoutineImportPanel onStart={handleImportedWorkout} />
             {/* 1. 운동 부위 다중 선택 카드 */}
         <div data-workout-target-card className="soft-surface p-4 space-y-3">

@@ -8,6 +8,7 @@ import { after, before, test } from 'node:test';
 import { createLink, findUserByName, revokeAccess } from '../src/accounts.mjs';
 import { createApp } from '../src/app.mjs';
 import { openDatabase, saveBackup } from '../src/db.mjs';
+import { firstRun } from '../src/setup.mjs';
 
 const REDIRECT = 'https://assistant.example/callback';
 const PASSWORD = 'correct horse battery';
@@ -234,6 +235,83 @@ test('connections survive a restart, and secrets are not stored in plain text', 
 
   const stored = readdirSync(directory).map(name => readFileSync(join(directory, name), 'latin1')).join('');
   for (const secret of [tokens.access_token, tokens.refresh_token, tokens.code, PASSWORD]) assert.ok(!stored.includes(secret));
+});
+
+const api = async (method, path, { token, body } = {}) => {
+  const response = await fetch(`${issuer}/api/${path}`, {
+    method, headers: token ? { authorization: `Bearer ${token}` } : {}, body: body && JSON.stringify(body),
+  });
+  return { status: response.status, ...(await response.json()) };
+};
+const appLogin = username => api('POST', 'login', { body: { username, password: PASSWORD } });
+
+test('an app installation syncs only its own account', async () => {
+  assert.equal((await api('GET', 'info')).api, 1);
+  assert.equal((await api('POST', 'login', { body: { username: 'alice', password: 'wrong' } })).status, 401);
+  const phone = await appLogin('alice');
+  const other = await appLogin('bob');
+  assert.equal(phone.backup.sessions, 1);
+
+  // A first upload over an unknown copy needs the user's decision; afterwards the device owns the copy.
+  const backup = JSON.parse(backupFor('phone'));
+  const conflict = await api('PUT', 'backup', { token: phone.token, body: { baseRevision: null, backup } });
+  assert.equal(conflict.status, 409);
+  const saved = await api('PUT', 'backup', { token: phone.token, body: { baseRevision: conflict.backup.revision, backup } });
+  assert.equal(saved.revision, conflict.backup.revision + 1);
+  assert.equal((await api('PUT', 'backup', { token: phone.token, body: { baseRevision: conflict.backup.revision, backup } })).status, 200, 'a lost response is not a conflict');
+
+  const tablet = await appLogin('alice');
+  assert.equal((await api('PUT', 'backup', { token: tablet.token, body: { baseRevision: saved.revision, backup } })).status, 409);
+  assert.equal((await api('PUT', 'backup', { token: phone.token, body: { backup: { sessions: 'bad' } } })).status, 400);
+  assert.equal((await api('GET', 'status', { token: other.token })).backup.revision, 1, 'bob is untouched');
+});
+
+test('app and AI tokens are not interchangeable', async () => {
+  const [phone, ai] = await Promise.all([appLogin('alice'), signIn('alice')]);
+  assert.equal((await mcp(phone.token, 'ping')).status, 401);
+  assert.equal((await api('GET', 'status', { token: ai.access_token })).status, 401);
+  assert.equal((await api('PUT', 'backup', { token: ai.access_token, body: {} })).status, 401);
+});
+
+test('drafts reach the app and can be resolved only by their owner', async () => {
+  const [phone, other, ai] = await Promise.all([appLogin('alice'), appLogin('bob'), signIn('alice')]);
+  const { draftId } = await tool(ai.access_token, 'queue_workout_draft', { source: 'Claude', raw: JSON.stringify({ title: 'Inbox plan', exercises: [{ name: 'Lift', sets: 1, reps: 5 }] }) });
+  const pending = async who => (await api('GET', 'drafts', { token: who.token })).drafts.map(item => item.id);
+  assert.ok((await pending(phone)).includes(draftId) && !(await pending(other)).includes(draftId));
+  await api('POST', `drafts/${draftId}`, { token: other.token, body: { status: 'dismissed' } });
+  assert.ok((await pending(phone)).includes(draftId));
+  await api('POST', `drafts/${draftId}`, { token: phone.token, body: { status: 'accepted' } });
+  assert.ok(!(await pending(phone)).includes(draftId));
+});
+
+test('users can disconnect an AI app, sign out, and delete their data', async () => {
+  const [phone, ai, bobAi] = await Promise.all([appLogin('alice'), signIn('alice'), signIn('bob')]);
+  const before = await api('GET', 'status', { token: phone.token });
+  assert.equal(before.connections[0].name, 'Test <Assistant>');
+  assert.deepEqual((await api('DELETE', 'connections/assistant', { token: phone.token })).connections, []);
+  assert.equal((await mcp(ai.access_token, 'ping')).status, 401);
+  assert.equal((await mcp(bobAi.access_token, 'ping')).status, 200);
+
+  const second = await appLogin('alice');
+  await api('POST', 'logout', { token: second.token });
+  assert.equal((await api('GET', 'status', { token: second.token })).status, 401);
+
+  await api('DELETE', 'data', { token: phone.token });
+  assert.equal((await api('GET', 'status', { token: phone.token })).status, 401);
+  const again = await appLogin('alice');
+  assert.equal(again.backup, null);
+  assert.equal((await tool(bobAi.access_token, 'list_workouts')).count, 1);
+});
+
+test('the first run prepares an AI app and a sign-up link once', () => {
+  const fresh = openDatabase(':memory:');
+  const link = firstRun(fresh, 'https://demo.example');
+  assert.match(link, /^https:\/\/demo\.example\/link\//);
+  assert.notEqual(firstRun(fresh, 'https://demo.example'), link);
+  assert.equal(fresh.prepare('select count(*) as total from links').get().total, 1);
+  assert.equal(fresh.prepare('select count(*) as total from clients').get().total, 1);
+  fresh.close();
+  assert.equal(firstRun(db, issuer), null, 'existing accounts need no link');
 });
 
 test('pages are translated and escape client names', async () => {

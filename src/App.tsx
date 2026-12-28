@@ -1,5 +1,6 @@
 import { useLanguage, getLanguage, t } from './i18n';
 import { refreshHealth } from './services/health/healthService';
+import { startServerSync } from './services/sync/serverSync';
 import React, { useState, useEffect, useLayoutEffect, lazy, Suspense, memo, useCallback, useRef } from 'react';
 const MyPage = lazy(() => import('./components/profile/MyPage').then(module => ({ default: module.MyPage })));
 import { useKeyboardViewport } from './hooks/useKeyboardViewport';
@@ -41,6 +42,8 @@ export const App: React.FC = () => {
     document.addEventListener('visibilitychange', refresh);
     return () => document.removeEventListener('visibilitychange', refresh);
   }, []);
+
+  useEffect(() => startServerSync(), []);
 
   useEffect(() => {
     const open = () => setActiveTab('workout');

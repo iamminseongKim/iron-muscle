@@ -48,9 +48,21 @@ export function createLink(db, kind, userId = null) {
 export const findLink = (db, token) =>
   db.prepare('select * from links where token_hash = ? and expires_at >= ?').get(sha256(token), Date.now());
 
-/** Ends every AI connection and login session of a user. */
+/** Signs in one app installation. Only the hash of its token is stored. */
+export function createDevice(db, userId) {
+  const token = randomBytes(32).toString('base64url');
+  db.prepare('insert into devices (id, user_id, token_hash, created_at) values (?, ?, ?, ?)').run(randomUUID(), userId, sha256(token), Date.now());
+  return token;
+}
+
+export const findDevice = (db, token) => token && db.prepare(
+  'select devices.id, user_id, username from devices join users on users.id = user_id where token_hash = ?'
+).get(sha256(token));
+
+/** Ends every AI connection, app sign-in, and login session of a user. */
 export function revokeAccess(db, userId) {
   db.prepare('delete from oidc where account_id = ?').run(userId);
+  db.prepare('delete from devices where user_id = ?').run(userId);
 }
 
 export async function redeemLink(db, token, { username, password }, maxUsers) {

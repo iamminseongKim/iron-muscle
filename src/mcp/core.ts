@@ -209,6 +209,15 @@ function hasScope(context: McpContext, scope: McpScope | null | undefined): bool
   return !scope || !context.scopes || context.scopes.includes(scope);
 }
 
+function visibleTools(context: McpContext): McpToolDefinition[] {
+  return MCP_TOOLS.filter(tool => hasScope(context, TOOL_SCOPES[tool.name]) && !(context.omitActiveWorkout && tool.name === 'get_active_workout'));
+}
+
+/** When the stored copy was made, so a client can tell the user how current the answer is. */
+function dataAsOf(exportedAt: string): string | null {
+  return Date.parse(exportedAt) > 0 ? exportedAt : null;
+}
+
 function requireScope(context: McpContext, scope: McpScope | null | undefined): void {
   if (!hasScope(context, scope)) {
     throw Object.assign(new Error(`Insufficient scope: ${scope} is required`), { code: -32003 });
@@ -271,6 +280,7 @@ function clampInt(value: unknown, fallback: number, min: number, max: number): n
 
 async function callTool(name: string, args: Record<string, unknown>, context: McpContext) {
   requireScope(context, TOOL_SCOPES[name]);
+  if (context.omitActiveWorkout && name === 'get_active_workout') throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32601 });
   if (name === 'get_workout_import_guide') return textResult(workoutImportGuide());
 
   const defaultLocale = context.defaultLocale || 'ko';
@@ -343,7 +353,7 @@ async function callTool(name: string, args: Record<string, unknown>, context: Mc
           };
         });
 
-      return textResult({ count: filtered.length, workouts: filtered });
+      return textResult({ dataAsOf: dataAsOf(backup.exportedAt), count: filtered.length, workouts: filtered });
     }
 
     case 'get_workout_detail': {
@@ -425,6 +435,7 @@ async function callTool(name: string, args: Record<string, unknown>, context: Mc
         }
 
         return textResult({
+          dataAsOf: dataAsOf(backup.exportedAt),
           exerciseId,
           displayName: localizedExerciseName(catalog, exerciseId, undefined, locale),
           sessions: history,
@@ -446,6 +457,7 @@ async function callTool(name: string, args: Record<string, unknown>, context: Mc
       });
       const totalVolumeKg = recent.reduce((sum, item) => sum + item.totalVolumeKg, 0);
       return textResult({
+        dataAsOf: dataAsOf(backup.exportedAt),
         sessionCount: recent.length,
         totalVolumeKg,
         sessions: recent,
@@ -637,7 +649,7 @@ export async function handleMcpRequest(
         return { jsonrpc: '2.0', id, result: {} };
 
       case 'tools/list':
-        return { jsonrpc: '2.0', id, result: { tools: MCP_TOOLS.filter(tool => hasScope(context, TOOL_SCOPES[tool.name])) } };
+        return { jsonrpc: '2.0', id, result: { tools: visibleTools(context) } };
 
       case 'tools/call': {
         const toolName = typeof params.name === 'string' ? params.name : '';
