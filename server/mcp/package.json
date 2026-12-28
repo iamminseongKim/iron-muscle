@@ -1,0 +1,15 @@
+{
+  "name": "iron-muscle-mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node src/main.mjs",
+    "admin": "node src/admin.mjs",
+    "test": "node ../../scripts/build-mcp-server.mjs && node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "oidc-provider": "9.16.4"
+  }
+}

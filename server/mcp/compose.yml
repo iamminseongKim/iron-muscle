@@ -1,0 +1,22 @@
+services:
+  iron-mcp:
+    build: .
+    container_name: iron-mcp
+    restart: unless-stopped
+    init: true
+    environment:
+      ISSUER: ${ISSUER:?Set ISSUER in .env, e.g. https://name.duckdns.org}
+      MAX_USERS: ${MAX_USERS:-5}
+    # Loopback only: nginx terminates TLS and is the single public entry point.
+    ports: ["127.0.0.1:8787:8787"]
+    volumes: ["iron-mcp-data:/data"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    logging:
+      options: { max-size: 10m, max-file: "3" }
+
+volumes:
+  iron-mcp-data:

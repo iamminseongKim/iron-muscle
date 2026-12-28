@@ -2,6 +2,8 @@
 
 외부 AI 비서 앱(피클, 뮤즈, 닷 등) 및 데스크톱 AI 클라이언트가 Iron Muscle의 운동 기록·종목 카탈로그·기구 프로필을 안전하게 조회하고, 오늘의 운동 루틴 초안을 전달할 수 있도록 하는 Model Context Protocol(MCP) 설계입니다.
 
+> Phase 2의 저장소·인증·운영 방식은 OCI 자체 호스팅으로 변경했습니다. 최신 결정은 [mcp-roadmap.md](./mcp-roadmap.md)를 따릅니다.
+
 ## 1. 핵심 제약과 단계적 전략
 
 현재 Iron Muscle은 **local-first(`localStorage`)** 구조이며 사용자 DB와 인증 계층이 없습니다. (`api/`에는 푸시 알림용 Vercel 함수만 존재)

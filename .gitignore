@@ -6,6 +6,9 @@ node_modules
 dist
 dist-ssr
 api/_generated/
+server/mcp/_generated/
+server/mcp/data/
+server/mcp/.env
 *.local
 
 # Editor directories and files
