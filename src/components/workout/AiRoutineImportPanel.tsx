@@ -4,7 +4,7 @@ import { EXERCISES_DATABASE } from '../../data/exercises';
 import type { WorkoutSession } from '../../types/workout';
 import { loadCustomExercises } from '../../utils/storage';
 import { copyText } from '../../utils/clipboard';
-import { AI_ROUTINE_EXAMPLE, AI_ROUTINE_MARKDOWN_EXAMPLE, buildAiRoutinePrompt, parseImportedWorkout } from '../../utils/aiRoutineImport';
+import { AI_ROUTINE_EXAMPLE, AI_ROUTINE_MARKDOWN_EXAMPLE, GROUP_FORMAT, MACHINE_FORMAT, buildAiRoutinePrompt, parseImportedWorkout } from '../../utils/aiRoutineImport';
 import type { ImportedWorkout } from '../../utils/aiRoutineImport';
 import { RoutinePreviewModal } from './RoutinePreviewModal';
 
@@ -66,6 +66,8 @@ export function AiRoutineImportPanel({ onStart }: { onStart: (session: WorkoutSe
           <p>{t('종목은 최대 50개, 종목당 세트는 최대 50개입니다. 반복수는 1~1000, 무게는 0~2000, 휴식은 0~3600초입니다. 생략하면 3세트, 10회, 0kg, 90초를 사용합니다.')}</p>
           <p>{t('선택 필드: 루틴 notes, 종목 equipmentType·executionMode·loadType·notes, 세트 rpe·tempo·comment·side. RPE는 6~10에서 0.5 단위, tempo는 eccentric·pause·concentric 각각 0~30초입니다.')}</p>
           <p>{t('executionMode는 bilateral·unilateral·alternating, loadType은 pin-loaded·plate-loaded·barbell·dumbbell·cable·bodyweight·other, equipmentType은 smith·barbell·dumbbell·machine·cable·bodyweight·other입니다. side는 left·right·both이며 단위는 종목별로 지정합니다.')} </p>
+          <p>{t(GROUP_FORMAT)}</p>
+          <p>{t(MACHINE_FORMAT)}</p>
           <p>{t('Markdown 선택 열: rpe, tempo, notes, comment, executionMode, loadType, equipmentType, side, unit. tempo는 3-1-1처럼 작성하세요.')} </p>
           <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-black/5 dark:bg-white/5 p-2 font-mono text-[11px]">{AI_ROUTINE_EXAMPLE}</pre>
           <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-black/5 dark:bg-white/5 p-2 font-mono text-[11px]">{AI_ROUTINE_MARKDOWN_EXAMPLE}</pre>

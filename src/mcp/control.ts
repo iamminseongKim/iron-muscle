@@ -14,7 +14,8 @@ const workoutId = string('A finished workout to edit (id from list_workouts). Om
 const exerciseItemId = string('exercises[].id inside the workout. This is not the catalog exerciseId.');
 const setId = string('exercises[].sets[].id inside the workout.');
 const plan = { type: 'object', description: 'One workout in the format from get_workout_import_guide. Use exerciseId values from search_exercises.' };
-const exercises = list({ type: 'object' }, 'Exercises in the get_workout_import_guide format (exerciseId, sets, reps, weight, weightUnit, restSeconds, ...).');
+const exercises = list({ type: 'object' }, 'Exercises in the get_workout_import_guide format (exerciseId, sets, reps, weight, weightUnit, restSeconds, machineBrand, groupId, ...).');
+const groups = list({ type: 'object', properties: { id: { type: 'string' }, type: { type: 'string', enum: ['superset', 'compound', 'giant'] }, restSeconds: { type: 'integer', minimum: 0, maximum: 3600 } }, required: ['id', 'type'] }, 'Groups that exercises[].groupId refers to. restSeconds is the rest after each round.');
 
 const setFields = {
   weight: number('In the exercise’s own weight unit.', -2000, 2000),
@@ -79,7 +80,7 @@ export const CONTROL_TOOLS: McpToolDefinition[] = [
   tool('change', 'update_workout', 'Change workout details. date, startTime, and durationMinutes apply to finished workouts only.', {
     workoutId, ...sessionFields, date: string('YYYY-MM-DD'), startTime: string('ISO 8601 date and time.'), durationMinutes: number('Duration.', 0, 1440),
   }),
-  tool('change', 'add_exercises', 'Add exercises to a workout. In a finished workout the sets are recorded as completed.', { workoutId, exercises }, ['exercises']),
+  tool('change', 'add_exercises', 'Add exercises to a workout. In a finished workout the sets are recorded as completed.', { workoutId, exercises, groups }, ['exercises']),
   tool('change', 'update_exercise', 'Change an exercise inside a workout. Changing weightUnit converts its weights. Send null to clear a field.', {
     workoutId, exerciseItemId, notes: string('Exercise notes.'), weightUnit: oneOf(['kg', 'lbs'], 'Unit.'), executionMode: oneOf(['bilateral', 'unilateral', 'alternating'], 'How sides are recorded.'),
     loadType: oneOf(LOAD, 'Load type.'), machineBrand: string('Only if the user named it.'), machineSetting: string('Seat, pad, or pin setting.'), machineConfigId: string('gymId:configId from get_gym_profile.'), weightIncrement: number('Weight step.', 0.01, 100),
@@ -108,10 +109,10 @@ export const CONTROL_TOOLS: McpToolDefinition[] = [
   tool('delete', 'delete_custom_exercise', 'Delete a custom exercise from the catalog. Past workouts keep its name. This cannot be undone.', { exerciseId: string('Custom exercise id.') }, ['exerciseId']),
   tool('change', 'save_routine', 'Save a reusable routine from a plan or an existing workout. Give routineId to overwrite one.', { name: string('Routine name.'), plan, workoutId: string('Workout to copy.'), routineId: string('Routine to overwrite.') }, ['name']),
   tool('change', 'update_routine', 'Change a saved routine and keep its id. Read it with get_routine first: exercises replaces the whole list, so send every exercise that should remain.', {
-    routineId: string('Routine id from list_routines.'), name: string('New name.'),
+    routineId: string('Routine id from list_routines.'), name: string('New name.'), groups: { ...groups, description: 'Send with exercises to set the groups through exercises[].groupId. Without it, group and groupType apply.' },
     exercises: list({ type: 'object', properties: {
       exerciseId: string('Catalog exercise id.'), name: string('Default: the catalog name.'), equipment: oneOf(EQUIPMENT, 'Default: from the catalog.'), mode: oneOf(['bilateral', 'unilateral', 'alternating'], 'Default bilateral.'), weightUnit: oneOf(['kg', 'lbs'], 'Unit of plannedWeight.'),
-      group: { type: 'integer', minimum: 0, maximum: 49, description: 'Same number for exercises done as one group.' }, groupType: oneOf(['superset', 'compound', 'giant'], 'Required with group.'),
+      group: { type: 'integer', minimum: 0, maximum: 49, description: 'Same number for exercises done as one group.' }, groupType: oneOf(['superset', 'compound', 'giant'], 'Required with group.'), groupId: string('An id in groups. Used only when groups is sent.'),
       sets: list({ type: 'object', properties: {
         reps: { type: 'integer', minimum: 0, maximum: 1000 }, rest: { type: 'integer', minimum: 0, maximum: 3600, description: 'Seconds. Default 90.' }, side: oneOf(['left', 'right', 'both'], 'Default both.'), plannedWeight: number('Planned weight.', -2000, 2000), plannedReps: { type: 'integer', minimum: 0, maximum: 1000 },
         targetRpe: number('6-10 in 0.5 steps.', 6, 10), targetRir: number('Reps in reserve.', 0, 10), plannedRepRange: { type: 'object', properties: { min: { type: 'integer' }, max: { type: 'integer' } }, required: ['min', 'max'] }, plannedTempo: tempo, plannedSetType: setFields.setType, plannedNotes: string('Cue.'),

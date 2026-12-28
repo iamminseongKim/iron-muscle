@@ -77,7 +77,7 @@ flowchart LR
 ## 4. 안전·데이터 무결성·다국어 규칙
 
 1. **기존 기록 및 운동 ID 보호**: 모든 쓰기는 `draft` Inbox에 추가만 하며 기존 `sessions` 및 운동 ID를 수정하거나 삭제하지 않습니다.
-2. **브랜드 자동 지정 금지**: 머신 종목의 `machineBrand`를 AI나 MCP가 자동으로 채우지 않습니다. 사용자가 명시적으로 보낸 값 외에는 `undefined`를 유지합니다.
+2. **브랜드 자동 지정 금지**: 머신 종목의 `machineBrand`를 AI나 MCP가 자동으로 채우지 않습니다. 사용자가 명시적으로 보낸 값 외에는 `undefined`를 유지합니다. 보낸 브랜드는 `weightUnit`, `loadType`과 함께 사용 중인 헬스장의 기구와 맞춰 봅니다.
 3. **입력 검증 일원화**: `queue_workout_draft`는 기존 `parseImportedWorkout`을 통과한 데이터만 저장합니다. (RPE 6~10, 0.5 단위, 템포 0~30초, 최대 50종목/50세트, 근육 ID 검증 포함)
 4. **다국어 지원**:
    - `search_exercises`는 `matchesExerciseSearch`를 그대로 사용해 8개 언어(`ko`, `en`, `ja`, `zh-CN`, `zh-TW`, `es`, `fr`, `de`) 번역명·별칭·초성 검색을 지원합니다.

@@ -32,8 +32,8 @@ export function DraftInbox({ onStart }: { onStart: (session: WorkoutSession) => 
   }, [token]);
 
   const close = useCallback(() => setOpened(null), []);
-  const resolve = (id: string, status: 'accepted' | 'dismissed') => {
-    resolveDraft(id, status);
+  const resolve = (id: string, status: 'accepted' | 'dismissed', sessionId?: string) => {
+    resolveDraft(id, status, sessionId);
     setDrafts(items => items.filter(item => item.id !== id));
   };
 
@@ -58,7 +58,7 @@ export function DraftInbox({ onStart }: { onStart: (session: WorkoutSession) => 
       {opened && <div className="!mt-0">
         <RoutinePreviewModal
           isOpen draft={opened.workout} catalog={catalog} onClose={close}
-          onStart={session => { onStart(session); resolve(opened.id, 'accepted'); setOpened(null); }}
+          onStart={session => { onStart(session); resolve(opened.id, 'accepted', session.id); setOpened(null); }}
           onUpdateDraft={workout => setOpened({ ...opened, workout })}
           onCustomExerciseCreated={() => setCustom(loadCustomExercises())}
         />

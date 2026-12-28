@@ -340,3 +340,75 @@ console.log('MCP core protocol, tools, resources, and prompts tests passed');
 }
 
 console.log('MCP record, routine, and exercise history tests passed');
+
+// Groups, machines, brand history, and structured output
+{
+  const { schemaProblem } = await import('./schema-check.mjs');
+  const config = (id, brand, weightUnit, extra) => ({ id, exerciseId: 'lat-pulldown', brand, weightUnit, loadType: 'pin-loaded', ...extra });
+  const gym = { id: 'gym-2', name: 'Main', includeFreeWeights: true, updatedAt: '', machines: { 'lat-pulldown': [config('nt', 'NewTech (뉴텍)', 'kg'), config('cy', 'Cybex (싸이벡스)', 'lbs'), config('cy2', 'Cybex (싸이벡스)', 'lbs', { loadType: 'plate-loaded' })] } };
+  const done = (id, date, machineBrand, weightUnit, weight) => ({ id, title: id, date, startTime: `${date}T09:00:00.000Z`, durationSeconds: 60, completed: true, weightUnit: 'kg', exercises: [
+    { id: `${id}-x`, exerciseId: 'lat-pulldown', equipmentType: 'machine', weightUnit, machineBrand, groupId: 'g1', groupType: 'superset', groupLabel: '슈퍼세트 A-1', sets: [{ id: `${id}-1`, setNumber: 1, weight, reps: 10, completed: true, rpe: 8, plannedRestSeconds: 90, provenance: 'recorded' }] },
+  ] });
+  const routine = { format: 'iron-muscle-routine', version: 1, id: 'r', name: 'R', exercises: ['bench-press', 'lat-pulldown'].map(exerciseId => ({ exerciseId, name: exerciseId, equipment: 'machine', mode: 'bilateral', group: 3, groupType: 'giant', sets: [{ reps: 8, rest: 45, side: 'both' }] })) };
+  const backup = { ...structuredClone(sampleBackup), gymProfile: { activeGymId: 'gym-2', gyms: [{ ...gym, id: 'gym-1', machines: {} }, gym] }, routines: [routine], sessions: [done('s3', '2026-12-03', 'Cybex (싸이벡스)', 'lbs', 110), done('s2', '2026-12-02', 'NewTech (뉴텍)', 'kg', 55), done('s1', '2026-12-01', undefined, 'kg', 40)] };
+  const queued = [];
+  const own = { ...context, store: { loadBackup: async () => structuredClone(backup), queueDraft: async draft => { queued.push(draft); return draft; } } };
+  const { tools } = (await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, own)).result;
+  const run = async (name, args = {}) => {
+    const { result } = await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, own);
+    const text = result.content[0].text;
+    if (result.isError) return { isError: true, ...JSON.parse(text) };
+    const value = JSON.parse(JSON.stringify(result.structuredContent));
+    assert.equal(schemaProblem(value, tools.find(item => item.name === name).outputSchema), null, name);
+    if (name !== 'get_workout_import_guide') assert.deepEqual(value, JSON.parse(text), 'both forms of the result agree');
+    return value;
+  };
+  const lat = extra => ({ name: 'Lat Pulldown', exerciseId: 'lat-pulldown', sets: 2, reps: 10, ...extra });
+  const queue = (exercises, groups) => run('queue_workout_draft', { raw: JSON.stringify({ title: 'T', groups, exercises }) });
+
+  const good = await queue([lat({ machineBrand: '뉴텍', weightUnit: 'kg', loadType: 'pin-loaded', groupId: 'a' }), { name: 'Barbell Bench Press', groupId: 'a' }], [{ id: 'a', type: 'compound', restSeconds: 120 }]);
+  assert.deepEqual([good.groupCount, good.unresolvedExercises, good.unresolvedDetails, good.ignoredFields], [1, [], [], []]);
+  assert.deepEqual([queued[0].workout.exercises[0].machineConfigId, queued[0].workout.exercises[0].machineBrand, queued[0].workout.groups[0].restSeconds], ['gym-2:nt', 'NewTech (뉴텍)', 120]);
+  const reasonOf = async extra => (await queue([lat(extra)])).unresolvedDetails[0]?.reason;
+  assert.equal(await reasonOf({}), undefined, 'a brand is never required or assigned');
+  assert.equal(queued.at(-1).workout.exercises[0].machineBrand, undefined);
+  assert.equal(await reasonOf({ machineBrand: 'Matrix' }), 'brand_not_registered');
+  assert.equal(queued.at(-1).workout.exercises[0].machineBrand, 'Matrix', 'the brand text is kept');
+  assert.equal(await reasonOf({ machineBrand: 'Cybex' }), 'unit_mismatch', 'the unit defaults to kg');
+  assert.equal(await reasonOf({ machineBrand: 'Cybex', weightUnit: 'lbs' }), 'ambiguous_machine');
+  assert.equal(await reasonOf({ machineBrand: 'NewTech', loadType: 'plate-loaded' }), 'load_type_mismatch');
+  assert.equal(await reasonOf({ machineBrand: 'Cybex', weightUnit: 'lbs', loadType: 'plate-loaded' }), undefined);
+  assert.equal(queued.at(-1).workout.exercises[0].machineConfigId, 'gym-2:cy2');
+  assert.equal(await reasonOf({ machineConfigId: 'gym-2:cy', weightUnit: 'lbs' }), undefined);
+  const mixed = await queue([{ name: 'No such thing' }, { name: 'Barbell Bench Press', machineBrand: 'Cybex' }]);
+  assert.deepEqual(mixed.unresolvedDetails.map(item => item.reason), ['exercise_not_found', 'no_machine_registered']);
+  assert.equal(mixed.unresolvedExercises[0], 'No such thing');
+  assert.match(mixed.unresolvedExercises[1], /^Barbell Bench Press: no machine/);
+  assert.equal((await queue([lat({ groupId: 'z' })], [{ id: 'a', type: 'compound' }])).isError, true);
+
+  const all = await run('get_exercise_history', { exerciseId: 'lat-pulldown' });
+  assert.deepEqual(all.sessions.map(item => [item.exercises[0].machineBrand, item.exercises[0].weightUnit]), [['Cybex (싸이벡스)', 'lbs'], ['NewTech (뉴텍)', 'kg'], [null, 'kg']]);
+  assert.equal(all.machines.length, 3);
+  assert.equal(all.personalRecords.heaviestSet.machineBrand, 'NewTech (뉴텍)');
+  const cybex = await run('get_exercise_history', { exerciseId: 'lat-pulldown', machineBrand: '싸이벡스' });
+  assert.deepEqual([cybex.totalSessions, cybex.sessions[0].sessionId, cybex.personalRecords.heaviestSet.weightUnit, cybex.machines.length], [1, 's3', 'lbs', 3]);
+  const none = await run('get_exercise_history', { exerciseId: 'lat-pulldown', machineBrand: 'Prime' });
+  assert.deepEqual([none.totalSessions, none.personalRecords.heaviestSet], [0, null]);
+
+  const { routine: shown } = await run('get_routine', { routineId: 'r' });
+  assert.deepEqual([shown.groups, shown.exercises[0].groupId], [[{ id: 'group-3', type: 'giant', restSeconds: 45 }], 'group-3']);
+  const detail = await run('get_workout_detail', { sessionId: 's3' });
+  assert.deepEqual(detail.groups, [{ id: 'g1', type: 'superset', label: '슈퍼세트 A', restSeconds: 90, exerciseItemIds: ['s3-x'] }]);
+  for (const [name, args] of [['search_exercises', { query: 'lat' }], ['list_workouts'], ['get_progress_summary'], ['get_progress_summary', { exerciseId: 'lat-pulldown' }], ['get_active_workout'], ['get_gym_profile'], ['list_routines'], ['get_workout_import_guide']]) await run(name, args);
+  assert.match((await run('get_workout_import_guide')).guide, /"groups"[\s\S]*machineBrand/);
+
+  // Every tool that can appear has both schemas and annotations
+  const everything = { ...own, store: { ...own.store, draftStatus: async () => [], records: {}, webhooks: {}, runCommand: async () => null } };
+  const offered = (await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, everything)).result.tools;
+  assert.ok(offered.length > 50);
+  for (const item of offered) assert.ok(item.outputSchema?.type === 'object' && item.inputSchema.type === 'object' && ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'].every(key => typeof item.annotations[key] === 'boolean'), item.name);
+
+  const version = async protocolVersion => (await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion } }, own)).result.protocolVersion;
+  assert.deepEqual([await version('2024-11-05'), await version('2025-03-26'), await version('2025-06-18'), await version('2025-11-25'), await version(undefined)], ['2025-03-26', '2025-03-26', '2025-06-18', '2025-06-18', '2025-03-26']);
+}
+console.log('MCP groups, machine matching, brand history, and structured output tests passed');

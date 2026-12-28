@@ -107,12 +107,17 @@ create index if not exists oidc_by_account on oidc (account_id);
 const ADDED_COLUMNS = [
   ['drafts', 'delivered_at', 'integer'],
   ['drafts', 'resolved_at', 'integer'],
+  ['drafts', 'session_id', 'text'],
   ['clients', 'dynamic', 'integer not null default 0'],
 ];
 
 const DUPLICATE_WINDOW_MS = 5 * 60 * 1000;
 const MAX_PENDING_DRAFTS = 50;
+const DRAFT_LIFETIME_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_RECORDS = 5000;
+
+/** Drafts created before this are expired unless the user already decided. */
+export const draftCutoff = () => new Date(Date.now() - DRAFT_LIFETIME_MS).toISOString();
 
 export const sha256 = value => createHash('sha256').update(value).digest('hex');
 
@@ -193,7 +198,7 @@ export function createUserStore(db, userId, { commands, webhooks, clientId, sour
         ).get(userId, hash, since);
         if (duplicate) return toDraft(duplicate);
 
-        const { pending } = db.prepare("select count(*) as pending from drafts where user_id = ? and status = 'pending'").get(userId);
+        const { pending } = db.prepare("select count(*) as pending from drafts where user_id = ? and status = 'pending' and created_at >= ?").get(userId, draftCutoff());
         if (pending >= MAX_PENDING_DRAFTS) throw new Error('Draft inbox is full. Review pending drafts in Iron Muscle first.');
 
         db.prepare('insert into drafts (id, user_id, created_at, source, status, payload_hash, workout) values (?, ?, ?, ?, ?, ?, ?)')
@@ -210,13 +215,22 @@ export function createUserStore(db, userId, { commands, webhooks, clientId, sour
 
     async draftStatus(id) {
       const iso = value => (value ? new Date(value).toISOString() : null);
-      return db.prepare(`select id, created_at, source, status, delivered_at, resolved_at, json_extract(workout, '$.title') as title
+      return db.prepare(`select id, created_at, source, status, delivered_at, resolved_at, session_id, json_extract(workout, '$.title') as title
         from drafts where user_id = ? and (? is null or id = ?) order by created_at desc limit 20`).all(userId, id ?? null, id ?? null)
-        .map(row => ({
-          draftId: row.id, title: row.title, source: row.source, createdAt: row.created_at,
-          status: row.status !== 'pending' ? row.status : row.delivered_at ? 'delivered' : 'queued',
-          deliveredAt: iso(row.delivered_at), resolvedAt: iso(row.resolved_at),
-        }));
+        .map(row => {
+          const open = row.status === 'pending';
+          const expired = open && row.created_at < draftCutoff();
+          const applied = row.status === 'accepted';
+          return {
+            draftId: row.id, title: row.title, source: row.source, createdAt: row.created_at,
+            status: expired ? 'expired' : open ? 'pending' : applied ? 'applied' : 'rejected',
+            delivery: expired ? 'expired' : !open ? row.status : row.delivered_at ? 'delivered' : 'queued',
+            deliveredAt: iso(row.delivered_at), resolvedAt: iso(row.resolved_at), appliedAt: applied ? iso(row.resolved_at) : null,
+            expiresAt: open ? iso(Date.parse(row.created_at) + DRAFT_LIFETIME_MS) : null,
+            // A draft starts a workout. Nothing in the app saves it as a routine.
+            sessionId: row.session_id, routineId: null,
+          };
+        });
     },
 
     records: {

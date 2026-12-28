@@ -130,3 +130,24 @@ assert.deepEqual(rearSummary.primaryMuscles, ['deltoid_rear'], 'Reverse pec deck
 assert.equal(rearSummary.primaryMuscles.includes('deltoid_side'), false);
 assert.equal(rearSession.exercises[0].exerciseId, 'Reverse_Machine_Flyes', 'Existing exercise identity is preserved');
 console.log('User-supplied English names match safely and reverse pec deck records target rear deltoids.');
+
+// Groups
+{
+  const row = (name, extra) => ({ name, sets: 2, reps: 10, restSeconds: 60, ...extra });
+  const group = { id: 'arms', type: 'compound', restSeconds: 120 };
+  const text = (groups, exercises) => JSON.stringify({ title: 'Grouped', groups, exercises });
+  const members = [row('Barbell Curl', { groupId: 'arms' }), row('Barbell Bench Press'), row('Lat Pulldown', { groupId: 'arms' })];
+  const parsed = parse(text([group], members), catalog);
+  assert.equal(parsed.ignoredFields, undefined);
+  assert.deepEqual(parsed.exercises.map(item => [item.groupId, item.sets[0].restSeconds]), [['arms', 120], [undefined, 60], ['arms', 120]]);
+  const started = session(parsed, catalog).exercises;
+  assert.deepEqual(started.map(item => item.exerciseId), [parsed.exercises[0].exerciseId, 'lat-pulldown', 'bench-press'], 'members move next to each other');
+  assert.ok(started[0].groupId && started[0].groupId === started[1].groupId && !started[2].groupId);
+  assert.deepEqual(started.map(item => item.groupType), ['compound', 'compound', undefined]);
+  assert.match(started[1].groupLabel, / A-2$/);
+  assert.equal(parse(text([{ id: 'arms', type: 'giant' }], members), catalog).exercises[0].sets[0].restSeconds, 60, 'the exercise rest stays without a group rest');
+  // Payloads from before groups were supported still import.
+  assert.deepEqual(parse(JSON.stringify({ exercises: [row('Barbell Curl', { groupId: 'x' })] }), catalog).ignoredFields, ['exercises[0].groupId']);
+  for (const bad of [text({}, members), text([], members), text([{ id: 'arms', type: 'circuit' }], members), text([group, group], members), text([group, { id: 'empty', type: 'superset' }], members), text([group], members.slice(0, 2)), text([{ ...group, restSeconds: -1 }], members)]) assert.throws(() => parse(bad, catalog), bad);
+}
+console.log('AI routine groups are linked in order with one rest per round, and older payloads still import.');

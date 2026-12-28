@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { createLink, findUserByName, revokeAccess } from '../src/accounts.mjs';
 import { createApp } from '../src/app.mjs';
+import { schemaProblem } from '../../../scripts/schema-check.mjs';
 import { openDatabase, saveBackup } from '../src/db.mjs';
 import { firstRun } from '../src/setup.mjs';
 import { createWebhooks, isPublicAddress } from '../src/webhooks.mjs';
@@ -99,8 +100,13 @@ const mcp = (token, method, params) => fetch(`${issuer}/mcp`, {
   headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
   body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
 });
+let schemas;
 async function tool(token, name, args = {}) {
   const { result, error } = await (await mcp(token, 'tools/call', { name, arguments: args })).json();
+  if (!error && !result.isError) {
+    schemas ||= new Map((await (await mcp(token, 'tools/list')).json()).result.tools.map(item => [item.name, item.outputSchema]));
+    assert.equal(schemaProblem(result.structuredContent, schemas.get(name)), null, name);
+  }
   return error ? { error } : { isError: result.isError, ...JSON.parse(result.content[0].text) };
 }
 
@@ -298,7 +304,7 @@ test('commands reach only the owner’s phone and return its answer', async () =
   const [received, foreign, answered] = await Promise.all([
     listen(phone).then(async ({ commands }) => {
       await api('POST', `commands/${commands[0].id}`, { token: other.token, body: { ok: true, result: { forged: true } } });
-      await api('POST', `commands/${commands[0].id}`, { token: phone.token, body: { ok: true, result: { workout: 'started' } } });
+      await api('POST', `commands/${commands[0].id}`, { token: phone.token, body: { ok: true, result: { workout: { id: 'started' } } } });
       return commands;
     }),
     api('GET', 'commands?wait=1', { token: other.token }),
@@ -307,7 +313,7 @@ test('commands reach only the owner’s phone and return its answer', async () =
   assert.equal(received.length, 1);
   assert.deepEqual([received[0].action, received[0].args, received[0].source], ['start_workout', { routineId: 'r1' }, 'Test <Assistant>']);
   assert.deepEqual(foreign.commands, []);
-  assert.equal(answered.workout, 'started');
+  assert.equal(answered.workout.id, 'started');
   assert.equal(db.prepare('select count(*) as count from commands').get().count, 0, 'a delivered answer is not kept');
   assert.deepEqual((await api('GET', 'commands', { token: phone.token })).commands, [], 'answered commands are not repeated');
 
@@ -424,12 +430,31 @@ test('records belong to their owner and end with their data', async () => {
 test('a draft can be followed until the app resolves it', async () => {
   const [phone, ai, bob] = await Promise.all([appLogin('alice'), signIn('alice'), signIn('bob')]);
   const { draftId } = await tool(ai.access_token, 'queue_workout_draft', { raw: JSON.stringify({ title: 'Follow me', exercises: [{ name: 'Lift', sets: 1, reps: 5 }] }) });
-  const status = async () => (await tool(ai.access_token, 'get_draft_status', { draftId })).status;
-  assert.equal(await status(), 'queued');
+  const read = id => tool(ai.access_token, 'get_draft_status', { draftId: id });
+  const status = async () => { const { status: decision, delivery } = await read(draftId); return `${decision} ${delivery}`; };
+  assert.equal(await status(), 'pending queued');
+  const decided = new Date(Date.now()).toISOString();
   await api('GET', 'drafts', { token: phone.token });
-  assert.equal(await status(), 'delivered');
-  await api('POST', `drafts/${draftId}`, { token: phone.token, body: { status: 'accepted' } });
-  assert.equal(await status(), 'accepted');
+  assert.equal(await status(), 'pending delivered');
+  await api('POST', `drafts/${draftId}`, { token: phone.token, body: { status: 'accepted', sessionId: 'started-1', at: decided } });
+  assert.equal(await status(), 'applied accepted');
+  const applied = await read(draftId);
+  assert.deepEqual([applied.appliedAt, applied.sessionId, applied.routineId, applied.expiresAt], [decided, 'started-1', null, null]);
+  await api('POST', `drafts/${draftId}`, { token: phone.token, body: { status: 'dismissed' } });
+  assert.equal(await status(), 'applied accepted', 'the first decision stays');
+
+  // An older app sends no session, a rejected draft has none, and an unanswered one expires.
+  const queue = async title => (await tool(ai.access_token, 'queue_workout_draft', { raw: JSON.stringify({ title, exercises: [{ name: 'Lift', sets: 1, reps: 5 }] }) })).draftId;
+  const [plain, refused, stale] = [await queue('Plain'), await queue('Refused'), await queue('Stale')];
+  await api('POST', `drafts/${plain}`, { token: phone.token, body: { status: 'accepted' } });
+  assert.deepEqual([(await read(plain)).status, (await read(plain)).sessionId], ['applied', null]);
+  await api('POST', `drafts/${refused}`, { token: phone.token, body: { status: 'dismissed', sessionId: 'x', at: '2999-01-01T00:00:00.000Z' } });
+  const rejected = await read(refused);
+  assert.deepEqual([rejected.status, rejected.appliedAt, rejected.sessionId, Date.parse(rejected.resolvedAt) <= Date.now()], ['rejected', null, null, true]);
+  db.prepare('update drafts set created_at = ? where id = ?').run(new Date(Date.now() - 15 * 86400_000).toISOString(), stale);
+  assert.equal((await read(stale)).status, 'expired');
+  assert.ok(!(await api('GET', 'drafts', { token: phone.token })).drafts.some(item => item.id === stale));
+  db.prepare("delete from drafts where id in (?, ?, ?)").run(plain, refused, stale);
   assert.equal((await tool(ai.access_token, 'get_draft_status')).drafts[0].title, 'Follow me');
   assert.equal((await tool(bob.access_token, 'get_draft_status', { draftId })).isError, true);
 });

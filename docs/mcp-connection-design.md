@@ -35,7 +35,7 @@ Iron Muscle은 기본적으로 기기에만 기록을 저장합니다. 원하는
 | `POST /api/login` | 기기 토큰 발급. 시도 횟수 제한 |
 | `GET /api/status` | 사본 상태, 등록된 AI 앱, 연결 목록 |
 | `PUT /api/backup` | 사본 교체. `baseRevision`이 다르면 `409` |
-| `GET /api/drafts`, `POST /api/drafts/:id` | 대기 중인 초안 조회, 수락·삭제 처리 |
+| `GET /api/drafts`, `POST /api/drafts/:id` | 대기 중인 초안 조회(14일까지), 수락·삭제 처리. 수락하면 시작한 운동 ID와 시각도 전달 |
 | `GET /api/commands?wait=25` | 실행할 명령을 최대 25초 기다려 받음 |
 | `POST /api/commands/:id` | 명령 실행 결과 전달 |
 | `POST /api/events` | 운동 완료·취소 알림. 등록된 웹훅으로 전달 |

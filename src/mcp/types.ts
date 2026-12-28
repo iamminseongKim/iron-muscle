@@ -4,6 +4,8 @@ import type { ImportedWorkout } from '../utils/aiRoutineImport';
 import type { Language } from '../i18n';
 
 export const MCP_PROTOCOL_VERSION = '2025-03-26';
+/** Adds structured tool output. Clients that ask for it, or for anything newer, get this version. */
+export const MCP_STRUCTURED_VERSION = '2025-06-18';
 
 export interface JsonRpcRequest {
   jsonrpc: '2.0';
@@ -34,6 +36,7 @@ export interface McpToolDefinition {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  outputSchema?: Record<string, unknown>;
   annotations?: {
     readOnlyHint?: boolean;
     destructiveHint?: boolean;
@@ -98,10 +101,16 @@ export interface DraftStatus {
   title: string;
   source: string;
   createdAt: string;
-  /** queued: the app has not fetched it. delivered: in the app's inbox. */
-  status: 'queued' | 'delivered' | 'accepted' | 'dismissed';
+  status: 'pending' | 'applied' | 'rejected' | 'expired';
+  /** The values `status` had before 0.3.0. queued: the app has not fetched it. delivered: in the app's inbox. */
+  delivery: 'queued' | 'delivered' | 'accepted' | 'dismissed' | 'expired';
   deliveredAt: string | null;
   resolvedAt: string | null;
+  appliedAt: string | null;
+  /** Only while pending. */
+  expiresAt: string | null;
+  sessionId: string | null;
+  routineId: string | null;
 }
 
 export interface AppCommand {

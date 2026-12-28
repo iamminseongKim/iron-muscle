@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import { build } from 'esbuild';
+import { schemaProblem } from './schema-check.mjs';
 
 // Node 18 has no global crypto
 globalThis.crypto ??= webcrypto;
@@ -11,12 +12,16 @@ globalThis.document = Object.assign(new EventTarget(), { hidden: false, document
 globalThis.CustomEvent ??= class extends Event { constructor(type, options) { super(type); this.detail = options?.detail; } };
 
 const built = await build({
-  stdin: { contents: "export * from './src/services/sync/commands'; export { CONTROL_TOOLS } from './src/mcp/control'; export { handleRemoteCommand } from './src/services/sync/remoteControl'; export { createBackup } from './src/utils/backup';", resolveDir: process.cwd() },
+  stdin: { contents: "export * from './src/services/sync/commands'; export { CONTROL_TOOLS } from './src/mcp/control'; export { OUTPUT_SCHEMAS } from './src/mcp/outputs'; export { handleRemoteCommand } from './src/services/sync/remoteControl'; export { createBackup } from './src/utils/backup';", resolveDir: process.cwd() },
   bundle: true, write: false, platform: 'node', format: 'esm', jsx: 'automatic', define: { 'import.meta.env': '{}' },
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(process.cwd() + '/');" },
 });
 const app = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
-const run = (action, args = {}, at) => app.runCommand(action, args, at).result;
+const run = (action, args = {}, at) => {
+  const { result } = app.runCommand(action, args, at);
+  assert.equal(schemaProblem(JSON.parse(JSON.stringify(result)), app.OUTPUT_SCHEMAS[action]), null, `${action} breaks its output schema`);
+  return result;
+};
 const refused = (action, args, pattern) => {
   const before = JSON.stringify([...data]);
   assert.throws(() => run(action, args), error => pattern.test(error.message), `${action} ${JSON.stringify(args)}`);
@@ -210,4 +215,31 @@ assert.deepEqual(calls.at(-1), ['/api/commands/c1', { ok: true, result: { alread
 await app.handleRemoteCommand(link, { id: 'c2', action: 'pause_workout', args: {}, source: 'Claude', ageMs: 0 });
 assert.deepEqual(calls.at(-1)[1], { ok: false, error: 'No workout is in progress.' });
 
+// Groups and machines arrive through every way of adding exercises
+{
+  const work = extra => ({ sets: 2, reps: 10, weight: 20, ...extra });
+  const groups = [{ id: 'g', type: 'superset', restSeconds: 75 }];
+  const pair = [work({ exerciseId: 'bench-press', groupId: 'g' }), work({ exerciseId: 'lat-pulldown', groupId: 'g', machineBrand: 'cybex', weightUnit: 'lbs' })];
+  run('set_gym_equipment', { exerciseId: 'lat-pulldown', configs: [{ id: 'nt', brand: 'NewTech (뉴텍)', weightUnit: 'kg', loadType: 'pin-loaded' }, { id: 'cy', brand: 'Cybex (싸이벡스)', weightUnit: 'lbs', loadType: 'pin-loaded', machineSetting: 'Seat 4' }] });
+  const started = run('start_workout', { plan: { groups, exercises: pair } });
+  assert.equal(started.unresolvedMachines, undefined);
+  const machine = started.workout.exercises[1];
+  assert.deepEqual([machine.machineConfigId.endsWith(':cy'), machine.machineBrand, machine.machineSetting, machine.weightUnit], [true, 'Cybex (싸이벡스)', 'Seat 4', 'lbs']);
+  assert.deepEqual([started.workout.groups.length, started.workout.groups[0].type, started.workout.groups[0].restSeconds], [1, 'superset', 75]);
+  const more = run('add_exercises', { groups, exercises: [pair[0], work({ exerciseId: 'barbell-squat' }), work({ exerciseId: 'lat-pulldown', groupId: 'g', machineBrand: 'Matrix' })] });
+  assert.deepEqual(more.workout.groups.map(item => item.label?.at(-1)), ['A', 'B']);
+  assert.deepEqual(more.workout.exercises.slice(2).map(item => item.exerciseId), ['bench-press', 'lat-pulldown', 'barbell-squat']);
+  assert.deepEqual([more.unresolvedMachines[0].reason, more.unresolvedMachines[0].machines.length], ['brand_not_registered', 2]);
+  run('cancel_workout');
+
+  const saved = run('save_routine', { name: 'Linked', plan: { groups, exercises: pair } }).routine;
+  assert.deepEqual([saved.groups, saved.exercises.map(item => item.groupId)], [[{ id: 'group-0', type: 'superset', restSeconds: 75 }], ['group-0', 'group-0']]);
+  assert.equal(run('update_routine', { routineId: saved.id, exercises: saved.exercises }).routine.groups.length, 1, 'what get_routine returns can be sent back');
+  const regrouped = run('update_routine', { routineId: saved.id, exercises: saved.exercises, groups: [{ id: 'group-0', type: 'giant', restSeconds: 30 }] }).routine;
+  assert.deepEqual(regrouped.groups, [{ id: 'group-0', type: 'giant', restSeconds: 30 }]);
+  assert.deepEqual(run('update_routine', { routineId: saved.id, exercises: saved.exercises.map(({ groupId, ...item }) => item), groups: [] }).routine.groups, []);
+  refused('update_routine', { routineId: saved.id, exercises: saved.exercises, groups: [{ id: 'other', type: 'giant' }] }, /groups needs/);
+  run('delete_routine', { routineId: saved.id });
+  run('set_gym_equipment', { exerciseId: 'lat-pulldown', configs: [] });
+}
 console.log(`AI command tests passed (${app.commandNames.length} commands)`);

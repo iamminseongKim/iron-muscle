@@ -1,5 +1,5 @@
 import { authenticate, createDevice, findDevice } from './accounts.mjs';
-import { saveBackup, transaction } from './db.mjs';
+import { draftCutoff, saveBackup, transaction } from './db.mjs';
 import { EVENTS } from './webhooks.mjs';
 
 export const API_VERSION = 1;
@@ -103,17 +103,22 @@ export function createApi({ db, commands, webhooks, mcpUrl, serverVersion, readB
       }
 
       case 'GET drafts':
-        db.prepare("update drafts set delivered_at = ? where user_id = ? and status = 'pending' and delivered_at is null").run(Date.now(), user.id);
+        db.prepare("update drafts set delivered_at = ? where user_id = ? and status = 'pending' and delivered_at is null and created_at >= ?").run(Date.now(), user.id, draftCutoff());
         return reply(200, {
-          drafts: db.prepare("select id, created_at, source, workout from drafts where user_id = ? and status = 'pending' order by created_at desc")
-            .all(user.id).map(row => ({ id: row.id, createdAt: row.created_at, source: row.source, workout: JSON.parse(row.workout) })),
+          drafts: db.prepare("select id, created_at, source, workout from drafts where user_id = ? and status = 'pending' and created_at >= ? order by created_at desc")
+            .all(user.id, draftCutoff()).map(row => ({ id: row.id, createdAt: row.created_at, source: row.source, workout: JSON.parse(row.workout) })),
         });
 
       case 'POST drafts/:id': {
-        const { status: next } = await json(LOGIN_LIMIT);
+        const { status: next, sessionId, at } = await json(LOGIN_LIMIT);
         if (next !== 'accepted' && next !== 'dismissed') return fail(400, 'invalid_status');
+        // The phone may have been offline, so it says when the user decided.
+        const now = Date.now();
+        const decided = Date.parse(at);
+        const session = next === 'accepted' && typeof sessionId === 'string' && sessionId.length <= 200 ? sessionId : null;
         // Repeating a request is harmless: a draft that is already resolved keeps its first result.
-        db.prepare("update drafts set status = ?, resolved_at = ? where id = ? and user_id = ? and status = 'pending'").run(next, Date.now(), id, user.id);
+        db.prepare("update drafts set status = ?, resolved_at = ?, session_id = ? where id = ? and user_id = ? and status = 'pending'")
+          .run(next, decided <= now && decided > now - 90 * 24 * 60 * 60 * 1000 ? decided : now, session, id, user.id);
         return reply(200, { ok: true });
       }
 

@@ -1,7 +1,8 @@
-import type { Exercise, WeightUnit, WorkoutSession, WorkoutSet, EquipmentType, ExecutionMode, LoadType, Category, MuscleTarget } from '../types/workout';
+import type { Exercise, ExerciseGroupType, WeightUnit, WorkoutSession, WorkoutSet, EquipmentType, ExecutionMode, LoadType, Category, MuscleTarget } from '../types/workout';
 import { SET_TYPES } from '../types/workout';
 import { getExerciseSearchFields, normalizeSearch } from './exerciseSearch';
 import { getTodayString } from './calendar';
+import { linkWorkoutExercises } from './workoutFlow';
 import { t, displayMuscle } from '../i18n';
 import { MUSCLE_INFO_MAP } from '../data/muscleMap';
 
@@ -30,16 +31,23 @@ export interface ImportedExercise {
   machineBrand?: string;
   machineSetting?: string;
   weightIncrement?: number;
+  groupId?: string;
   sets: ImportedSet[];
 }
+export type LinkedGroupType = Exclude<ExerciseGroupType, 'single'>;
+export interface ImportedGroup { id: string; type: LinkedGroupType; restSeconds?: number }
+export const GROUP_TYPES: readonly LinkedGroupType[] = ['superset', 'compound', 'giant'];
+export const groupTypeName = (type: ExerciseGroupType) => t(type === 'superset' ? '슈퍼세트' : type === 'compound' ? '컴파운드세트' : '자이언트세트');
 export interface ImportedWorkout extends Pick<WorkoutSession, 'programId' | 'programWeek' | 'trainingPhase' | 'sessionGoal'> {
   ignoredFields?: string[];
   title: string;
   notes?: string;
+  groups?: ImportedGroup[];
   exercises: ImportedExercise[];
 }
 
 const invalid = () => new Error('루틴 형식을 확인하세요. 예시의 표 또는 JSON 형식을 사용하세요.');
+const invalidGroups = () => new Error('묶음 설정을 확인하세요. groupId는 groups에 있어야 하고 묶음마다 종목이 2개 이상 필요합니다.');
 const record = (value: unknown): Record<string, unknown> => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw invalid();
   return value as Record<string, unknown>;
@@ -207,6 +215,20 @@ function markdown(raw: string): Record<string, unknown> {
   return { title, exercises };
 }
 
+/** Links are read only when `groups` is present. Without it a groupId has no meaning and stays an ignored field. */
+export function parseGroups(value: unknown, members: Record<string, unknown>[]): ImportedGroup[] {
+  if (!Array.isArray(value) || value.length > 25) throw invalidGroups();
+  const groups = value.map((item): ImportedGroup => {
+    const group = item as Partial<ImportedGroup> | null;
+    if (typeof group?.id !== 'string' || !group.id.trim() || group.id.length > 100 || !GROUP_TYPES.includes(group.type!)) throw invalidGroups();
+    return { id: group.id, type: group.type!, ...(group.restSeconds === undefined ? {} : { restSeconds: number(group.restSeconds, 0, 3600, true) }) };
+  });
+  const ids = members.map(item => item.groupId).filter(id => id !== undefined && id !== null);
+  if (new Set(groups.map(group => group.id)).size !== groups.length || ids.some(id => !groups.some(group => group.id === id))
+    || groups.some(group => ids.filter(id => id === group.id).length < 2)) throw invalidGroups();
+  return groups;
+}
+
 export function parseImportedWorkout(raw: string, catalog: Exercise[]): ImportedWorkout {
   if (!raw.trim() || raw.length > 100000) throw invalid();
   let source = raw.trim();
@@ -223,38 +245,53 @@ export function parseImportedWorkout(raw: string, catalog: Exercise[]): Imported
   if (!Array.isArray(root.exercises) || !root.exercises.length || root.exercises.length > 50) throw invalid();
   const title = root.title === undefined ? t('가져온 루틴') : name(root.title);
   if (root.programWeek !== undefined && (typeof root.programWeek !== 'number' || root.programWeek < 1)) throw invalid();
-  const exercises = root.exercises.map(value => exercise(value, catalog));
+  const groups = root.groups === undefined ? undefined : parseGroups(root.groups, root.exercises.map(record));
+  const exercises = root.exercises.map(value => {
+    const item = exercise(value, catalog);
+    const group = groups?.find(entry => entry.id === record(value).groupId);
+    if (!group) return item;
+    // The set that ends a round can belong to any member, so all of them carry the round's rest.
+    return { ...item, groupId: group.id, sets: item.sets.map(set => ({ ...set, restSeconds: group.restSeconds ?? set.restSeconds })) };
+  });
   const ignoredFields: string[] = [];
   const inspect = (row: Record<string, unknown>, allowed: string[], path: string) => {
     for (const key of Object.keys(row)) if (!allowed.includes(key)) ignoredFields.push(`${path}${key}`);
   };
   const setFields = ['reps', 'plannedReps', 'weight', 'plannedWeight', 'restSeconds', 'plannedRestSeconds', 'targetRestSeconds', 'rpe', 'targetRpe', 'rir', 'targetRir', 'repRange', 'plannedRepRange', 'tempo', 'plannedTempo', 'comment', 'plannedNotes', 'setType', 'plannedSetType', 'side'];
-  inspect(root, ['title', 'notes', 'programId', 'programWeek', 'trainingPhase', 'sessionGoal', 'exercises'], '');
+  inspect(root, ['title', 'notes', 'programId', 'programWeek', 'trainingPhase', 'sessionGoal', 'exercises', 'groups'], '');
+  if (groups) (root.groups as unknown[]).forEach((value, index) => inspect(record(value), ['id', 'type', 'restSeconds'], `groups[${index}].`));
   root.exercises.forEach((value, index) => {
     const row = record(value);
     const path = `exercises[${index}].`;
-    inspect(row, [...setFields, 'name', 'exerciseId', 'nameEn', 'category', 'primaryMuscles', 'secondaryMuscles', 'equipmentType', 'loadType', 'executionMode', 'weightUnit', 'notes', 'machineConfigId', 'machineBrand', 'machineSetting', 'weightIncrement', 'sets'], path);
+    inspect(row, [...setFields, 'name', 'exerciseId', 'nameEn', 'category', 'primaryMuscles', 'secondaryMuscles', 'equipmentType', 'loadType', 'executionMode', 'weightUnit', 'notes', 'machineConfigId', 'machineBrand', 'machineSetting', 'weightIncrement', 'sets', ...(groups ? ['groupId'] : [])], path);
     if (Array.isArray(row.sets)) row.sets.forEach((set, number) => inspect(record(set), setFields, `${path}sets[${number}].`));
   });
-  return { title, ignoredFields: ignoredFields.length ? ignoredFields : undefined, notes: note(root.notes), programId: note(root.programId), programWeek: root.programWeek === undefined ? undefined : number(root.programWeek, 1, 1000, true), trainingPhase: choice(root.trainingPhase, ['RECOVERY', 'HYPERTROPHY', 'STRENGTH', 'DELOAD']), sessionGoal: note(root.sessionGoal), exercises };
+  return { title, ignoredFields: ignoredFields.length ? ignoredFields : undefined, notes: note(root.notes), programId: note(root.programId), programWeek: root.programWeek === undefined ? undefined : number(root.programWeek, 1, 1000, true), trainingPhase: choice(root.trainingPhase, ['RECOVERY', 'HYPERTROPHY', 'STRENGTH', 'DELOAD']), sessionGoal: note(root.sessionGoal), ...(groups?.length ? { groups } : {}), exercises };
+}
+
+/** Turns draft groups into linked exercises, next to each other and in workout order. */
+export function linkImportedGroups(exercises: WorkoutSession['exercises'], draft: ImportedWorkout, ids: string[]): WorkoutSession['exercises'] {
+  return (draft.groups || []).reduce((result, group) =>
+    linkWorkoutExercises(result, ids.filter((_, index) => draft.exercises[index].groupId === group.id), group.type, groupTypeName(group.type)), exercises);
 }
 
 export function sessionFromImportedWorkout(draft: ImportedWorkout, catalog: Exercise[]): WorkoutSession {
   if (!draft.exercises.length || draft.exercises.some(row => !row.exerciseId || !catalog.some(item => item.id === row.exerciseId))) throw new Error('모든 종목을 선택하세요.');
+  const exercises: WorkoutSession['exercises'] = draft.exercises.map(row => {
+    const item = catalog.find(item => item.id === row.exerciseId);
+    if (!item) throw new Error('모든 종목을 선택하세요.');
+    const equipmentType = row.equipmentType || item.equipment;
+    const loadType = row.loadType || item.loadType || (equipmentType === 'machine' || equipmentType === 'smith' ? 'plate-loaded' : undefined);
+    return {
+      id: crypto.randomUUID(), exerciseId: item.id, exerciseName: item.name, equipmentType, executionMode: row.executionMode, loadType, notes: row.notes,
+      weightUnit: row.weightUnit, machineConfigId: row.machineConfigId, machineBrand: row.machineBrand, machineSetting: row.machineSetting, weightIncrement: row.weightIncrement,
+      sets: row.sets.map((set, index) => ({ id: crypto.randomUUID(), setNumber: index + 1, weight: set.weight, reps: set.reps, plannedRestSeconds: set.restSeconds, plannedWeight: set.weight, plannedReps: set.reps, targetRpe: set.rpe ?? undefined, targetRir: set.targetRir, plannedRepRange: set.plannedRepRange, plannedTempo: set.tempo ? { ...set.tempo } : undefined, plannedNotes: set.comment, plannedSetType: set.setType, setType: set.setType, provenance: 'recorded', rpe: null, side: set.side, completed: false })),
+    };
+  });
   return {
     id: crypto.randomUUID(), title: draft.title, date: getTodayString(), startTime: new Date().toISOString(),
     durationSeconds: 0, completed: false, weightUnit: 'kg', notes: draft.notes, programId: draft.programId, programWeek: draft.programWeek, trainingPhase: draft.trainingPhase, sessionGoal: draft.sessionGoal,
-    exercises: draft.exercises.map(row => {
-      const item = catalog.find(item => item.id === row.exerciseId);
-      if (!item) throw new Error('모든 종목을 선택하세요.');
-      const equipmentType = row.equipmentType || item.equipment;
-      const loadType = row.loadType || item.loadType || (equipmentType === 'machine' || equipmentType === 'smith' ? 'plate-loaded' : undefined);
-      return {
-        id: crypto.randomUUID(), exerciseId: item.id, exerciseName: item.name, equipmentType, executionMode: row.executionMode, loadType, notes: row.notes,
-        weightUnit: row.weightUnit, machineConfigId: row.machineConfigId, machineBrand: row.machineBrand, machineSetting: row.machineSetting, weightIncrement: row.weightIncrement,
-        sets: row.sets.map((set, index) => ({ id: crypto.randomUUID(), setNumber: index + 1, weight: set.weight, reps: set.reps, plannedRestSeconds: set.restSeconds, plannedWeight: set.weight, plannedReps: set.reps, targetRpe: set.rpe ?? undefined, targetRir: set.targetRir, plannedRepRange: set.plannedRepRange, plannedTempo: set.tempo ? { ...set.tempo } : undefined, plannedNotes: set.comment, plannedSetType: set.setType, setType: set.setType, provenance: 'recorded', rpe: null, side: set.side, completed: false })),
-      };
-    }),
+    exercises: linkImportedGroups(exercises, draft, exercises.map(item => item.id)),
   };
 }
 
@@ -268,16 +305,21 @@ const AI_ROUTINE_SAMPLE = { title: 'Upper body', programWeek: 1, trainingPhase: 
 export const AI_ROUTINE_EXAMPLE = JSON.stringify(AI_ROUTINE_SAMPLE, null, 2);
 export const AI_ROUTINE_MARKDOWN_EXAMPLE = '# Upper body\n| name | sets | reps | weight | rest |\n| --- | --- | --- | --- | --- |\n| Barbell Bench Press | 3 | 10 | 0kg | 90s |';
 
+export const GROUP_FORMAT = '종목을 묶으려면 루틴에 groups 배열(id, type은 superset·compound·giant, restSeconds)을 두고 묶을 종목마다 groupId를 지정하세요. 묶음마다 종목이 2개 이상 필요하고, 휴식은 모든 종목을 한 번씩 마친 라운드 뒤에만 적용합니다.';
+export const MACHINE_FORMAT = 'machineBrand는 weightUnit, loadType과 함께 등록된 기구를 찾는 데 사용합니다. 같은 종목의 기구가 여러 대면 세 값을 모두 지정하세요.';
+
 export function buildAiRoutinePrompt(): string {
   const example = { ...AI_ROUTINE_SAMPLE, exercises: AI_ROUTINE_SAMPLE.exercises.map(({ exerciseId, ...exercise }) => exercise) };
   return [
     t('아이언 머슬 앱에 가져올 운동 루틴을 함께 정하고 싶습니다. 당신은 앱 밖에서 사용하는 AI입니다. 먼저 대화로 나에게 맞는 구성을 정해 주세요.'),
     t('처음에는 운동 목적, 원하는 부위, 운동 경력과 난이도, 이용 가능한 기구, 주당 운동 횟수, 한 번의 운동 시간, 선호하거나 피하고 싶은 동작을 물어봐 주세요. 내 답변에 따라 종목과 세트 구성을 제안하고 대화로 수정해 주세요.'),
-    t('내가 구성을 확정한 뒤에만 최종 JSON 코드 블록 하나를 출력해 주세요. 아래 예시는 형식 설명용입니다. 종목과 수치는 대화에서 정하고, 목표·부위·난이도 요약은 title 또는 notes에 적어 주세요. exerciseId를 만들지 말고 일반적인 동작 이름을 name에 쓰세요. 브랜드는 자동 지정하지 마세요.'),
+    t('내가 구성을 확정한 뒤에만 최종 JSON 코드 블록 하나를 출력해 주세요. 아래 예시는 형식 설명용입니다. 종목과 수치는 대화에서 정하고, 목표·부위·난이도 요약은 title 또는 notes에 적어 주세요. exerciseId를 만들지 말고 일반적인 동작 이름을 name에 쓰세요. 브랜드는 내가 말했거나 등록한 기구일 때만 machineBrand에 쓰고 추측하지 마세요.'),
     t('최종 결과는 이번에 시작할 1회 운동 루틴으로 출력해 주세요. 주간 계획이나 days 배열 대신 title과 exercises를 사용하고, 확정된 JSON 코드 블록 밖에는 설명을 붙이지 마세요. sets와 reps는 정수, weight는 숫자, weightUnit은 kg 또는 lbs로 쓰고 무게가 미정이면 0으로 두세요.'),
     t('JSON은 title과 exercises를 사용합니다. 종목마다 name, sets, reps, weight, restSeconds, weightUnit을 지정하세요. sets에는 세트별 객체 배열도 사용할 수 있습니다.'),
     t('선택 필드: 루틴 notes, 종목 equipmentType·executionMode·loadType·notes, 세트 rpe·tempo·comment·side. RPE는 6~10에서 0.5 단위, tempo는 eccentric·pause·concentric 각각 0~30초입니다.'),
     t('executionMode는 bilateral·unilateral·alternating, loadType은 pin-loaded·plate-loaded·barbell·dumbbell·cable·bodyweight·other, equipmentType은 smith·barbell·dumbbell·machine·cable·bodyweight·other입니다. side는 left·right·both이며 단위는 종목별로 지정합니다.'),
+    t(GROUP_FORMAT),
+    t(MACHINE_FORMAT),
     t('종목은 최대 50개, 종목당 세트는 최대 50개입니다. 반복수는 1~1000, 무게는 0~2000, 휴식은 0~3600초입니다. 생략하면 3세트, 10회, 0kg, 90초를 사용합니다.'),
     t('executionMode는 동작의 한팔·한발 여부가 아니라 기록 방식입니다. 한팔·한발 종목도 기본은 bilateral과 side=both입니다. 사용자가 좌우를 따로 기록하겠다고 명시적으로 요청한 경우에만 unilateral과 left·right를 사용하세요.'),
     t('새 종목의 category, primaryMuscles, secondaryMuscles를 제안해 주세요. 근육은 아래 ID를 사용하고 불확실하면 생략하세요. 제안은 앱에서 사용자가 확인한 뒤 신규 운동에만 저장하며 기존 종목의 근육 정보는 바꾸지 않습니다.'),

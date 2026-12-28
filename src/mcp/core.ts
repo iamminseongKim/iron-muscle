@@ -10,13 +10,17 @@ import {
 } from '../utils/aiRoutineImport';
 import { calculate1RM, KG_TO_LBS } from '../utils/calculations';
 import { matchesExerciseSearch } from '../utils/exerciseSearch';
+import { matchMachines } from '../utils/machineMatch';
+import { describeGroups, describeRoutine } from '../utils/workoutGroups';
 import { CONTROL_STATUS_TOOLS, CONTROL_TOOLS } from './control';
 import { exerciseHistory } from './history';
+import { OUTPUT_SCHEMAS } from './outputs';
 import { callRecordTool, RECORD_TOOLS } from './records';
 import { integer, object, problemWith, string } from './schema';
 import { WEBHOOK_EVENTS, WEBHOOK_TOOLS } from './webhookTools';
 import {
   MCP_PROTOCOL_VERSION,
+  MCP_STRUCTURED_VERSION,
   type AppCommand,
   type JsonRpcErrorResponse,
   type JsonRpcRequest,
@@ -67,7 +71,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: 'get_workout_detail',
-    description: 'Get full details, adaptive summary, and saved feedback (save_session_feedback) for a single workout session by id.',
+    description: 'Get full details, exercise groups, adaptive summary, and saved feedback (save_session_feedback) for a single workout session by id.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: 'object',
@@ -122,15 +126,15 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: 'get_routine',
-    description: 'Return one saved routine with its exercises and planned sets.',
+    description: 'Return one saved routine with its exercises, groups, and planned sets.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: object({ routineId: string('Routine id from list_routines.', 200) }, ['routineId']),
   },
   {
     name: 'get_exercise_history',
-    description: 'Return the sets (weight, reps, RPE) of one exercise over recent finished workouts, its personal records over all workouts, and the estimated 1RM trend. Get the id from search_exercises.',
+    description: 'Return the sets (weight, reps, RPE) of one exercise over recent finished workouts, its personal records over all workouts, and the estimated 1RM trend. Each entry has machineBrand and weightUnit, and machines lists every machine used, so do not compare different machines directly. Get the id from search_exercises.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: object({ exerciseId: string('Catalog exercise id.', 200), limit: integer('Most recent workouts to return.', 1, 50, 10), locale: { type: 'string', enum: Object.keys(languages) } }, ['exerciseId']),
+    inputSchema: object({ exerciseId: string('Catalog exercise id.', 200), limit: integer('Most recent workouts to return.', 1, 50, 10), machineBrand: string('Only this brand, e.g. "NewTech (뉴텍)", "NewTech", or "뉴텍".', 200), locale: { type: 'string', enum: Object.keys(languages) } }, ['exerciseId']),
   },
   {
     name: 'get_workout_import_guide',
@@ -143,12 +147,12 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: 'queue_workout_draft',
-    description: 'Validate a workout routine (JSON or Markdown table using the Iron Muscle import schema) and enqueue it into the draft inbox without modifying existing workout history. Call get_workout_import_guide first for the format.',
+    description: 'Validate a workout routine (JSON or Markdown table using the Iron Muscle import schema) and enqueue it into the draft inbox without modifying existing workout history. Supports groups (superset, compound, giant) and machineBrand, which is matched with weightUnit and loadType to a machine in the active gym. Tell the user about unresolvedDetails. Call get_workout_import_guide first for the format.',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     inputSchema: {
       type: 'object',
       properties: {
-        raw: { type: 'string', description: 'One workout session as a JSON object string (title, exercises[] with name, sets, reps, weight, weightUnit, restSeconds) or a Markdown table. Full format: get_workout_import_guide.' },
+        raw: { type: 'string', description: 'One workout session as a JSON object string (title, optional groups[] with id, type, restSeconds, and exercises[] with name, sets, reps, weight, weightUnit, restSeconds, machineBrand, loadType, groupId) or a Markdown table. Full format: get_workout_import_guide.' },
         source: { type: 'string', description: 'Optional caller label (e.g., pickle, muse, dot, assistant).' },
       },
       required: ['raw'],
@@ -158,7 +162,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
 
 export const DRAFT_STATUS_TOOL: McpToolDefinition = {
   name: 'get_draft_status',
-  description: 'Check what happened to a draft from queue_workout_draft: queued (the app has not fetched it), delivered (waiting in the app), accepted, or dismissed. Without draftId it returns the latest drafts.',
+  description: 'Check what the user did with a draft from queue_workout_draft: pending, applied (with appliedAt and the sessionId of the started workout), rejected, or expired after 14 days. Without draftId it returns the latest drafts.',
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   inputSchema: object({ draftId: string('draftId from queue_workout_draft.', 100) }),
 };
@@ -253,7 +257,7 @@ function visibleTools(context: McpContext): McpToolDefinition[] {
     ...(store.webhooks ? WEBHOOK_TOOLS : []),
     ...(store.runCommand ? [...CONTROL_TOOLS, ...CONTROL_STATUS_TOOLS] : []),
   ];
-  return tools.filter(tool => hasScope(context, TOOL_SCOPES[tool.name]));
+  return tools.filter(tool => hasScope(context, TOOL_SCOPES[tool.name])).map(tool => ({ ...tool, outputSchema: OUTPUT_SCHEMAS[tool.name] }));
 }
 
 function commandResult(command: AppCommand | null) {
@@ -281,10 +285,21 @@ function requireScope(context: McpContext, scope: McpScope | null | undefined): 
   }
 }
 
+const GROUP_EXAMPLE = JSON.stringify({
+  title: 'Back and biceps',
+  groups: [{ id: 'biceps-compound', type: 'compound', restSeconds: 120 }],
+  exercises: [
+    { name: 'Lat Pulldown', exerciseId: 'lat-pulldown', machineBrand: 'NewTech (뉴텍)', weightUnit: 'kg', loadType: 'pin-loaded', sets: 3, reps: 10, weight: 50 },
+    { name: 'Barbell Curl', groupId: 'biceps-compound', sets: 3, reps: 10, weight: 25 },
+    { name: 'Hammer Curl', groupId: 'biceps-compound', sets: 3, reps: 12, weight: 10 },
+  ],
+}, null, 2);
+
 function workoutImportGuide(): string {
   return [
     'Pass the final workout to `queue_workout_draft` as `raw` instead of printing a JSON code block. Skip questions the user has already answered.',
     buildAiRoutinePrompt(),
+    `### Groups and machines\n\`\`\`json\n${GROUP_EXAMPLE}\n\`\`\`\nA round is one set of every exercise in the group. Copy brand, weightUnit, and loadType from get_gym_profile.`,
     `### Example JSON\n\`\`\`json\n${AI_ROUTINE_EXAMPLE}\n\`\`\``,
   ].join('\n\n');
 }
@@ -326,7 +341,8 @@ function rpcError(id: string | number | null, code: number, message: string, dat
 function textResult(data: unknown, isError = false) {
   return {
     content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }],
-    ...(isError ? { isError: true } : {}),
+    // Clients that know outputSchema read this; the others read the text.
+    ...(isError ? { isError: true } : { structuredContent: typeof data === 'object' && data !== null && !Array.isArray(data) ? data : { result: data } }),
   };
 }
 
@@ -345,7 +361,7 @@ async function callTool(name: string, args: Record<string, unknown>, context: Mc
     if (name === 'get_command_status' && store.getCommand) return commandResult(await store.getCommand(id));
     if (name === 'cancel_command' && store.cancelCommand) return commandResult(await store.cancelCommand(id));
   }
-  if (name === 'get_workout_import_guide') return textResult(workoutImportGuide());
+  if (name === 'get_workout_import_guide') return { ...textResult(workoutImportGuide()), structuredContent: { guide: workoutImportGuide() } };
   const schema = CHECKED.get(name);
   const problem = schema && problemWith(args, schema);
   if (problem) return textResult({ error: problem }, true);
@@ -454,6 +470,7 @@ async function callTool(name: string, args: Record<string, unknown>, context: Mc
 
       return textResult({
         ...session,
+        groups: describeGroups(session.exercises),
         exercises: session.exercises.map(exercise => ({
           ...exercise,
           displayName: localizedExerciseName(catalog, exercise.exerciseId, exercise.exerciseName, locale),
@@ -558,6 +575,7 @@ async function callTool(name: string, args: Record<string, unknown>, context: Mc
       return textResult({
         activeSession: {
           ...backup.activeSession,
+          groups: describeGroups(backup.activeSession.exercises),
           exercises: backup.activeSession.exercises.map(exercise => ({
             ...exercise,
             displayName: localizedExerciseName(catalog, exercise.exerciseId, exercise.exerciseName, locale),
@@ -571,19 +589,19 @@ async function callTool(name: string, args: Record<string, unknown>, context: Mc
     }
 
     case 'list_routines': {
-      return textResult({ count: backup.routines?.length || 0, routines: backup.routines || [] });
+      return textResult({ count: backup.routines?.length || 0, routines: (backup.routines || []).map(describeRoutine) });
     }
 
     case 'get_routine': {
       const routine = backup.routines?.find(item => item.id === args.routineId);
-      return routine ? textResult({ dataAsOf: dataAsOf(backup.exportedAt), routine }) : textResult({ error: `Routine not found: ${args.routineId}` }, true);
+      return routine ? textResult({ dataAsOf: dataAsOf(backup.exportedAt), routine: describeRoutine(routine) }) : textResult({ error: `Routine not found: ${args.routineId}` }, true);
     }
 
     case 'get_exercise_history': {
       const exerciseId = args.exerciseId as string;
-      const history = exerciseHistory(sortSessionsDesc(backup.sessions.filter(session => session.completed)), exerciseId, clampInt(args.limit, 10, 1, 50));
-      if (!history.totalSessions && !catalog.some(item => item.id === exerciseId)) return textResult({ error: `Unknown exerciseId: ${exerciseId}. Use search_exercises.` }, true);
-      return textResult({ dataAsOf: dataAsOf(backup.exportedAt), exerciseId, displayName: localizedExerciseName(catalog, exerciseId, undefined, resolveLocale(args.locale, defaultLocale)), ...history });
+      const history = exerciseHistory(sortSessionsDesc(backup.sessions.filter(session => session.completed)), exerciseId, clampInt(args.limit, 10, 1, 50), args.machineBrand as string | undefined);
+      if (!history.machines.length && !catalog.some(item => item.id === exerciseId)) return textResult({ error: `Unknown exerciseId: ${exerciseId}. Use search_exercises.` }, true);
+      return textResult({ dataAsOf: dataAsOf(backup.exportedAt), exerciseId, displayName: localizedExerciseName(catalog, exerciseId, undefined, resolveLocale(args.locale, defaultLocale)), machineBrand: args.machineBrand, ...history });
     }
 
     case 'queue_workout_draft': {
@@ -592,7 +610,7 @@ async function callTool(name: string, args: Record<string, unknown>, context: Mc
       if (!raw.trim()) return textResult({ error: 'raw workout JSON or Markdown is required' }, true);
 
       try {
-        const parsed = parseImportedWorkout(raw, catalog);
+        const { draft: parsed, issues } = matchMachines(parseImportedWorkout(raw, catalog), backup.gymProfile, catalog);
         const draft: WorkoutDraftRecord = {
           id: crypto.randomUUID(),
           createdAt: new Date().toISOString(),
@@ -601,15 +619,17 @@ async function callTool(name: string, args: Record<string, unknown>, context: Mc
           workout: parsed,
         };
         const saved = await context.store.queueDraft(draft);
+        const unknown = parsed.exercises.flatMap((item, index) => item.exerciseId ? [] : [{ index, name: item.sourceName, reason: 'exercise_not_found', message: 'No single catalog exercise has this name or id. The user has to choose one in the app. Use exerciseId from search_exercises.' }]);
         return textResult({
           queued: true,
           draftId: saved.id,
           status: saved.status,
           title: saved.workout.title,
           exerciseCount: saved.workout.exercises.length,
-          unresolvedExercises: saved.workout.exercises
-            .filter(ex => !ex.exerciseId)
-            .map(ex => ex.sourceName),
+          groupCount: saved.workout.groups?.length || 0,
+          // Plain names keep their earlier meaning; machine problems were not reported before.
+          unresolvedExercises: [...unknown.map(item => item.name), ...issues.map(item => `${item.name}: ${item.message}`)],
+          unresolvedDetails: [...unknown, ...issues].sort((a, b) => a.index - b.index),
           ignoredFields: saved.workout.ignoredFields || [],
         });
       } catch (error) {
@@ -676,7 +696,7 @@ function getPrompt(name: string, args: Record<string, unknown>, context: McpCont
                 `Respond in locale "${locale}".`,
                 `1. Read recent workouts via \`list_workouts\` or resource \`iron://workouts/recent\`.`,
                 `2. Read available machines via \`get_gym_profile\` and the draft format via \`get_workout_import_guide\`.`,
-                `3. Design a single workout session for focus="${focus}", goal="${goal}", availableMinutes=${minutes}. Do NOT auto-assign machineBrand values and do NOT invent exerciseId values unless verified via \`search_exercises\`.`,
+                `3. Design a single workout session for focus="${focus}", goal="${goal}", availableMinutes=${minutes}. Set machineBrand, weightUnit, and loadType together only for machines in the gym profile or named by the user; never guess a brand. Do NOT invent exerciseId values unless verified via \`search_exercises\`.`,
                 `4. Call \`queue_workout_draft\` with valid JSON so the user can preview and start it inside Iron Muscle.`,
               ].join('\n'),
             },
@@ -732,7 +752,7 @@ export async function handleMcpRequest(
           jsonrpc: '2.0',
           id,
           result: {
-            protocolVersion: MCP_PROTOCOL_VERSION,
+            protocolVersion: typeof params.protocolVersion === 'string' && params.protocolVersion >= MCP_STRUCTURED_VERSION ? MCP_STRUCTURED_VERSION : MCP_PROTOCOL_VERSION,
             capabilities: {
               tools: {},
               resources: {},

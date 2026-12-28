@@ -2,8 +2,10 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { X, Dumbbell, AlertTriangle } from 'lucide-react';
 import { displayMuscle, t } from '../../i18n';
 import type { EquipmentType, ExecutionMode, Exercise, LoadType, WorkoutSession } from '../../types/workout';
-import { sessionFromImportedWorkout } from '../../utils/aiRoutineImport';
+import { groupTypeName, sessionFromImportedWorkout } from '../../utils/aiRoutineImport';
 import type { ImportedWorkout } from '../../utils/aiRoutineImport';
+import { loadGymState } from '../../utils/gymStorage';
+import { matchMachines } from '../../utils/machineMatch';
 import { loadCustomExercises } from '../../utils/storage';
 import { CreateCustomExerciseModal } from './CreateCustomExerciseModal';
 import { SearchableExerciseSelect } from './SearchableExerciseSelect';
@@ -44,6 +46,9 @@ export const RoutinePreviewModal: React.FC<RoutinePreviewModalProps> = ({
     return [...customList, ...externalCatalog.filter(item => !customList.some(entry => entry.id === item.id))];
   }, [externalCatalog, registration]);
 
+  // Matched here as well: the user may have switched gyms since the draft was sent.
+  const { draft: matched, issues } = useMemo(() => matchMachines(draft, loadGymState(), fullCatalog), [draft, fullCatalog]);
+
   useEffect(() => {
     if (!isOpen) return;
     setErrorMessage('');
@@ -61,7 +66,7 @@ export const RoutinePreviewModal: React.FC<RoutinePreviewModalProps> = ({
 
   const handleStartWorkout = () => {
     try {
-      const session = sessionFromImportedWorkout(draft, fullCatalog);
+      const session = sessionFromImportedWorkout(matched, fullCatalog);
       onStart(session);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : t('모든 종목을 선택하세요.'));
@@ -146,7 +151,8 @@ export const RoutinePreviewModal: React.FC<RoutinePreviewModalProps> = ({
 
           {/* Scrollable Exercise List */}
           <div className="flex-1 overflow-y-auto p-4 space-y-3.5 divide-y-0">
-            {draft.exercises.map((row, index) => {
+            {matched.exercises.map((row, index) => {
+              const group = matched.groups?.find(item => item.id === row.groupId);
               const selected = fullCatalog.find(item => item.id === row.exerciseId);
               const equipmentType = row.equipmentType || selected?.equipment;
               const loadType = row.loadType || selected?.loadType || (equipmentType === 'machine' || equipmentType === 'smith' ? 'plate-loaded' : undefined);
@@ -165,6 +171,12 @@ export const RoutinePreviewModal: React.FC<RoutinePreviewModalProps> = ({
                       {row.sets.length}{t('세트')}
                     </span>
                   </div>
+
+                  {group && (
+                    <p data-draft-group className="text-xs font-semibold text-accent">
+                      {groupTypeName(group.type)} {String.fromCharCode(65 + matched.groups!.indexOf(group))}{group.restSeconds !== undefined && ` · ${t('라운드 후 휴식')} ${group.restSeconds}${t('초')}`}
+                    </p>
+                  )}
 
                   {!row.exerciseId && (
                     <div className="rounded-xl bg-orange-500/10 border border-orange-500/20 p-2.5 space-y-2 text-xs">
@@ -222,7 +234,7 @@ export const RoutinePreviewModal: React.FC<RoutinePreviewModalProps> = ({
                       onChange={exerciseId => {
                         onUpdateDraft({
                           ...draft,
-                          exercises: draft.exercises.map((item, i) => i === index ? { ...item, exerciseId } : item),
+                          exercises: draft.exercises.map((item, i) => i === index ? { ...item, exerciseId, machineConfigId: undefined } : item),
                         });
                       }}
                     />
@@ -232,6 +244,8 @@ export const RoutinePreviewModal: React.FC<RoutinePreviewModalProps> = ({
                     <span>{t(modeLabels[row.executionMode])}</span>
                     {equipmentType && <span> · {t(equipmentLabels[equipmentType])}</span>}
                     {loadType && <span> · {t(loadLabels[loadType])}</span>}
+                    {row.machineBrand && <span className="break-words"> · {row.machineBrand}{row.machineSetting && ` · ${row.machineSetting}`}</span>}
+                    {issues.some(issue => issue.index === index) && <p data-machine-issue className="mt-1 text-amber-700 dark:text-amber-300">{t('등록된 기구와 일치하지 않아 브랜드 이름만 기록합니다.')}</p>}
                     {row.notes && <p className="mt-1 text-gray-600 dark:text-gray-300">{t('메모')} · {row.notes}</p>}
                   </div>
 

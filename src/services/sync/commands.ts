@@ -1,23 +1,24 @@
 import { EXERCISES_DATABASE } from '../../data/exercises';
 import { MUSCLE_INFO_MAP } from '../../data/muscleMap';
 import { displayExercise, getLanguage, setLanguage, t, type Language } from '../../i18n';
-import { TARGET_BODY_PARTS, type Category, type EquipmentType, type ExerciseGroupType, type LoadType, type MuscleTarget, type WeightUnit, type WorkoutExercise, type WorkoutSession, type WorkoutSet } from '../../types/workout';
+import { TARGET_BODY_PARTS, type Category, type EquipmentType, type LoadType, type MuscleTarget, type WeightUnit, type WorkoutExercise, type WorkoutSession, type WorkoutSet } from '../../types/workout';
 import { loadAdaptiveSettings, saveAdaptiveSettings, type AdaptiveSettings } from '../../utils/adaptiveSettings';
 import { completeWorkoutSet, getSetProgress, recordSetRevision, startWorkoutSet, undoWorkoutSet } from '../../utils/adaptiveTraining';
-import { parseImportedWorkout, sessionFromImportedWorkout } from '../../utils/aiRoutineImport';
+import { GROUP_TYPES, groupTypeName, linkImportedGroups, parseGroups, parseImportedWorkout, sessionFromImportedWorkout, type ImportedWorkout } from '../../utils/aiRoutineImport';
 import { checkSession } from '../../utils/backup';
 import { getTodayString } from '../../utils/calendar';
 import { buildCustomExercise } from '../../utils/customExercise';
 import { getExerciseSearchFields, normalizeSearch } from '../../utils/exerciseSearch';
 import { resolveRecordedExercise } from '../../utils/exerciseResolver';
 import { addGym, loadGymState, removeGym, saveGymState, sharedEquipmentKey, withGymConfigs, type GymMachineConfig } from '../../utils/gymStorage';
+import { matchMachines } from '../../utils/machineMatch';
 import { changeExerciseUnit } from '../../utils/gymWorkout';
 import { loadRecovery, purgeRecoveryItems, removeAllSessions, removeSession, restoreRecoveryItems, saveReplacementWithRecovery, saveWithRecovery } from '../../utils/recovery';
 import { deleteRoutine, loadRoutines, parseRoutine, recipeFromSession, saveRoutine, sessionFromRoutine, type Routine } from '../../utils/routines';
 import { mergeDaySessions } from '../../utils/sessionMerge';
 import { deleteCustomExercise, loadActiveSession, loadCustomExercises, loadSavedSessions, saveCustomExercise, saveSessions } from '../../utils/storage';
 import { APP_PREFERENCES_REQUEST, finishActiveWorkout, REST_TIMER_REQUEST, setWorkoutPaused, startSession, type AppPreferences, type RestTimerRequest } from '../../utils/workoutActions';
-import { afterSet } from '../../utils/workoutGroups';
+import { afterSet, describeGroups, describeRoutine } from '../../utils/workoutGroups';
 import { linkWorkoutExercises, removeWorkoutExercise, reorderWorkoutExercise, repeatWorkout, replaceWorkoutExercise, unlinkWorkoutExercise } from '../../utils/workoutFlow';
 import { saveManualWeight } from '../health/healthStore';
 
@@ -86,6 +87,7 @@ function visible(session: WorkoutSession) {
   const { bodyWeight, ...rest } = session;
   return {
     ...rest,
+    groups: describeGroups(rest.exercises),
     exercises: rest.exercises.map(exercise => ({
       ...exercise,
       displayName: displayExercise(resolveRecordedExercise(exercise)),
@@ -131,13 +133,19 @@ const withSet = (session: WorkoutSession, id: string, change: (set: WorkoutSet) 
   ({ ...session, exercises: session.exercises.map(item => ({ ...item, sets: item.sets.map(set => set.id === id ? change(set) : set) })) });
 const renumber = (sets: WorkoutSet[]) => sets.map((set, index) => ({ ...set, setNumber: index + 1 }));
 
-function importPlan(value: unknown): WorkoutSession {
+interface Plan { session: WorkoutSession; draft: ImportedWorkout; notice: { unresolvedMachines?: object[] } }
+function importPlan(value: unknown): Plan {
   const raw = typeof value === 'string' ? value : isRecord(value) ? JSON.stringify({ title: 'Workout', ...value }) : fail('plan must be a workout object. See get_workout_import_guide.');
   const items = catalog();
-  const draft = parseImportedWorkout(raw, items);
+  const { draft, issues } = matchMachines(parseImportedWorkout(raw, items), loadGymState(), items);
   const unknown = draft.exercises.filter(item => !item.exerciseId).map(item => item.sourceName);
   if (unknown.length) fail(`Unknown exercises: ${unknown.join(', ')}. Use exerciseId from search_exercises, or register them with save_custom_exercise.`);
-  return sessionFromImportedWorkout(draft, items);
+  return { session: sessionFromImportedWorkout(draft, items), draft, notice: issues.length ? { unresolvedMachines: issues } : {} };
+}
+/** Positions of the draft's exercises after grouping moved members next to each other. */
+function order(draft: ImportedWorkout): number[] {
+  return draft.exercises.flatMap(({ groupId }, index) => groupId === undefined ? [index]
+    : draft.exercises.findIndex(item => item.groupId === groupId) === index ? draft.exercises.flatMap((item, at) => item.groupId === groupId ? [at] : []) : []);
 }
 /** A plan for work already done: planned values become the recorded ones. */
 function performed(exercises: WorkoutExercise[]): WorkoutExercise[] {
@@ -198,8 +206,8 @@ const COMMANDS: Record<string, Command> = {
   start_workout: { label: '운동 시작', run(args, at) {
     const sources = ['plan', 'routineId', 'repeatWorkoutId'].filter(key => has(args, key));
     if (sources.length > 1) fail(`Give only one of ${sources.join(', ')}.`);
-    let session: WorkoutSession;
-    if (has(args, 'plan')) session = importPlan(args.plan);
+    let session: WorkoutSession, notice: Plan['notice'] = {};
+    if (has(args, 'plan')) ({ session, notice } = importPlan(args.plan));
     else if (has(args, 'routineId')) session = sessionFromRoutine(loadRoutines().find(item => item.id === args.routineId) || fail('Routine not found.'));
     else if (has(args, 'repeatWorkoutId')) session = repeatWorkout(loadSavedSessions().find(item => item.id === args.repeatWorkoutId) || fail('Workout not found.'));
     else session = { id: crypto.randomUUID(), title: t('자유 루틴'), date: getTodayString(), startTime: '', durationSeconds: 0, exercises: [], completed: false, weightUnit: 'kg', notes: '' };
@@ -210,7 +218,7 @@ const COMMANDS: Record<string, Command> = {
     session = checked(pick({ conditionEmoji: '💪', isDeload: false, ...session, startTime: at.toISOString(), durationSeconds: Math.max(0, Math.round((Date.now() - at.getTime()) / 1000)) }, args, SESSION_FIELDS));
     const started = startSession(session);
     preferences({ screen: 'workout' });
-    return { workout: visible(started) };
+    return { workout: visible(started), ...notice };
   } },
   finish_workout: { label: '운동 완료', run(args) {
     const session = active();
@@ -294,8 +302,11 @@ const COMMANDS: Record<string, Command> = {
   } },
   add_exercises: { label: edit, run(args) {
     const { session, location } = locate(args);
-    const added = importPlan({ exercises: args.exercises }).exercises;
-    return commit({ ...session, exercises: [...session.exercises, ...(location === 'history' ? performed(added) : added)] }, location);
+    const { session: { exercises: added }, draft, notice } = importPlan({ exercises: args.exercises, ...(has(args, 'groups') ? { groups: args.groups } : {}) });
+    const combined = [...session.exercises, ...(location === 'history' ? performed(added) : added)];
+    // Linked again among all exercises, so new groups do not repeat a letter that is already used.
+    const ids = draft.exercises.map((_, index) => added[order(draft).indexOf(index)].id);
+    return { ...commit({ ...session, exercises: linkImportedGroups(combined, draft, ids) }, location), ...notice };
   } },
   update_exercise: { label: edit, run(args) {
     const { session, location } = locate(args);
@@ -326,9 +337,8 @@ const COMMANDS: Record<string, Command> = {
     const { session, location } = locate(args);
     const ids = texts(args, 'exerciseItemIds').map(id => findExercise(session, id).id);
     if (ids.length < 2) fail('Choose at least two exercises.');
-    const type = choice(args.groupType, ['superset', 'compound', 'giant'] as const, 'groupType') as ExerciseGroupType;
-    const name = t(type === 'superset' ? '슈퍼세트' : type === 'compound' ? '컴파운드세트' : '자이언트세트');
-    return commit({ ...session, exercises: linkWorkoutExercises(session.exercises, ids, type, name) }, location);
+    const type = choice(args.groupType, GROUP_TYPES, 'groupType');
+    return commit({ ...session, exercises: linkWorkoutExercises(session.exercises, ids, type, groupTypeName(type)) }, location);
   } },
   ungroup_exercise: { label: edit, run(args) {
     const { session, location } = locate(args);
@@ -369,14 +379,14 @@ const COMMANDS: Record<string, Command> = {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) fail('startTime must be HH:MM');
     const start = new Date(`${date}T${time}:00`);
     const seconds = has(args, 'durationMinutes') ? Math.round(numeric(args.durationMinutes, 0, 1440, 'durationMinutes') * 60) : 0;
-    const planned = importPlan(args.plan);
+    const { session: planned, notice } = importPlan(args.plan);
     const session = checked(pick({ ...planned, date, startTime: start.toISOString(), endTime: new Date(start.getTime() + seconds * 1000).toISOString(), durationSeconds: seconds, completed: true, exercises: performed(planned.exercises) }, args, SESSION_FIELDS));
     // History is stored newest first.
     writeHistory(sessions => {
       const index = sessions.findIndex(item => item.date <= session.date);
       return index < 0 ? [...sessions, session] : [...sessions.slice(0, index), session, ...sessions.slice(index)];
     });
-    return { workout: visible(session) };
+    return { workout: visible(session), ...notice };
   } },
   merge_workouts: { label: history, run(args) {
     const ids = texts(args, 'workoutIds');
@@ -427,24 +437,32 @@ const COMMANDS: Record<string, Command> = {
   } },
   save_routine: { label: '루틴 변경', run(args) {
     if (has(args, 'plan') === has(args, 'workoutId')) fail('Give either plan or workoutId.');
-    const recipe = recipeFromSession(has(args, 'plan') ? importPlan(args.plan) : locate(args).session, text(args, 'name'), 90);
+    const recipe = recipeFromSession(has(args, 'plan') ? importPlan(args.plan).session : locate(args).session, text(args, 'name'), 90);
     if (has(args, 'routineId')) recipe.id = (loadRoutines().find(item => item.id === args.routineId) || fail('Routine not found.')).id;
     saveRoutine(recipe);
-    return { routine: recipe };
+    return { routine: describeRoutine(recipe) };
   } },
   update_routine: { label: '루틴 변경', run(args) {
     const existing = loadRoutines().find(item => item.id === text(args, 'routineId')) || fail('Routine not found.');
     if (!has(args, 'name') && !has(args, 'exercises')) fail('Give name or exercises.');
+    if (has(args, 'groups') && !has(args, 'exercises')) fail('Send exercises together with groups.');
+    const groups = !has(args, 'groups') ? undefined : routineGroups(args);
     const exercises = !has(args, 'exercises') ? existing.exercises : !Array.isArray(args.exercises) || !args.exercises.length || !args.exercises.every(isRecord) ? fail('exercises must be a non-empty list of objects') :
       args.exercises.map(row => {
         const item = catalogExercise(text(row, 'exerciseId'));
         if (!Array.isArray(row.sets) || !row.sets.length || !row.sets.every(isRecord)) return fail(`sets of ${item.id} must be a non-empty list of objects`);
-        return { name: item.name, equipment: item.equipment, mode: 'bilateral', ...row, sets: row.sets.map(set => ({ rest: 90, side: 'both', ...set })) };
+        const position = groups?.findIndex(group => group.id === row.groupId) ?? -1;
+        const rest = groups?.[position]?.restSeconds;
+        // With groups, groupId decides. Without it, the group numbers from get_routine do.
+        return {
+          name: item.name, equipment: item.equipment, mode: 'bilateral', ...row, ...(groups ? { group: position < 0 ? undefined : position, groupType: groups[position]?.type } : {}),
+          sets: row.sets.map(set => ({ rest: 90, side: 'both', ...set, ...(rest === undefined ? {} : { rest }) })),
+        };
       });
     let routine: Routine;
     try { routine = parseRoutine(JSON.stringify({ ...existing, name: has(args, 'name') ? text(args, 'name') : existing.name, exercises })); } catch { return fail('Some values are missing or out of range. Nothing was changed.'); }
     saveRoutine(routine);
-    return { routine };
+    return { routine: describeRoutine(routine) };
   } },
   delete_routine: { label: '루틴 변경', run(args) {
     const id = text(args, 'routineId');
@@ -524,6 +542,9 @@ function day(args: Args): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) fail('date must be YYYY-MM-DD');
   if (date > getTodayString()) fail('date cannot be in the future');
   return date;
+}
+function routineGroups(args: Args) {
+  try { return parseGroups(args.groups, (args.exercises as unknown[]).filter(isRecord)); } catch { return fail('groups needs id, type, and optional restSeconds, and every group needs two or more exercises with its groupId.'); }
 }
 const gym = (id: string) => loadGymState().gyms.find(item => item.id === id) || fail('Gym not found.');
 

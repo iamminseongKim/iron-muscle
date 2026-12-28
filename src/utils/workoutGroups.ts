@@ -1,4 +1,5 @@
 import type { FailureType, WorkoutExercise, WorkoutSession, WorkoutSet } from '../types/workout';
+import type { Routine } from './routines';
 import { completeWorkoutSet, startWorkoutSet } from './adaptiveTraining';
 
 export interface RoundItem { exercise: WorkoutExercise; set: WorkoutSet }
@@ -19,6 +20,26 @@ export function groupRounds(exercises: WorkoutExercise[], groupId: string): Grou
   }
   return [...rounds].sort(([a], [b]) => a - b).map(([number, items]) => ({ number, items }));
 }
+
+/** The groups of a workout in the shape used for importing. restSeconds is null when the members differ. */
+export function describeGroups(exercises: WorkoutExercise[]) {
+  return [...new Set(exercises.map(item => item.groupId).filter((id): id is string => Boolean(id)))].map(id => {
+    const members = exercises.filter(item => item.groupId === id);
+    return { id, type: members[0].groupType ?? null, label: members[0].groupLabel?.replace(/-\d+$/, '') ?? null, restSeconds: commonRest(members.flatMap(item => item.sets.map(set => set.plannedRestSeconds))), exerciseItemIds: members.map(item => item.id) };
+  });
+}
+export function describeRoutine(routine: Routine) {
+  const numbers = [...new Set(routine.exercises.map(item => item.group).filter((group): group is number => group !== undefined))];
+  return {
+    ...routine,
+    groups: numbers.map(number => {
+      const members = routine.exercises.filter(item => item.group === number);
+      return { id: `group-${number}`, type: members[0].groupType ?? null, restSeconds: commonRest(members.flatMap(item => item.sets.map(set => set.rest))) };
+    }),
+    exercises: routine.exercises.map(item => item.group === undefined ? item : { ...item, groupId: `group-${item.group}` }),
+  };
+}
+const commonRest = (values: (number | undefined)[]) => values[0] !== undefined && values.every(value => value === values[0]) ? values[0] : null;
 
 export const currentRound = (rounds: GroupRound[]) => rounds.find(round => round.items.some(item => !item.set.completed));
 

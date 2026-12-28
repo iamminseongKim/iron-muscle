@@ -57,16 +57,42 @@ npm start    # http://localhost:8787/mcp
 | `save_daily_condition` | `{"date":"2026-12-28","sleepHours":6.5,"sleepQuality":3,"fatigue":6,"soreness":[{"area":"가슴","level":4}],"jointPain":[{"area":"왼쪽 무릎","intensity":3}],"headache":false}` |
 | `get_daily_condition` | `{"days":7}` 또는 `{"date":"2026-12-28"}` |
 | `save_session_feedback` | `{"sessionId":"…","note":"전체적으로 좋았음","exercises":[{"exerciseItemId":"…","stimulus":4,"failureTypes":["STRENGTH"]}]}` |
-| `get_exercise_history` | `{"exerciseId":"bench-press","limit":10}` |
+| `get_exercise_history` | `{"exerciseId":"lat-pulldown","machineBrand":"뉴텍","limit":10}`. 브랜드를 빼면 전체 기록 |
 | `get_routine` | `{"routineId":"…"}` |
 | `update_routine` | `{"routineId":"…","name":"상체 A"}`. 종목을 바꿀 때는 `get_routine` 결과의 `exercises`를 고쳐 전체를 보냄 |
-| `get_draft_status` | `{"draftId":"…"}`. 결과는 `queued`, `delivered`, `accepted`, `dismissed` |
+| `get_draft_status` | `{"draftId":"…"}`. 결과의 `status`는 `pending`, `applied`, `rejected`, `expired`. 수락했다면 `appliedAt`과 시작한 운동의 `sessionId`가 있음 |
 | `register_webhook` | `{"url":"https://example.com/iron","events":["workout.finished"]}` |
 | `list_webhooks` / `delete_webhook` | `{}` / `{"webhookId":"…"}` |
 
 - 같은 날짜의 체성분은 `"overwrite": true`를 보내야 바뀝니다. 컨디션과 피드백은 보낸 항목만 합치며 `"mode": "replace"`를 보내면 새로 씁니다.
 - 사진에서 잘못 읽은 숫자를 찾을 수 있도록 체중·체지방량·체지방률이 서로 맞지 않으면 `warnings`로 알립니다.
 - `failureTypes`는 `NONE`, `STRENGTH`, `TECHNIQUE`, `BREATHING`, `PAIN`, `OTHER`입니다.
+
+### 묶음과 기구가 있는 초안
+
+`queue_workout_draft`의 `raw`에 넣는 JSON입니다. `start_workout`과 `save_routine`의 `plan`, `add_exercises`에도 같은 형식을 씁니다.
+
+```json
+{
+  "title": "등과 이두",
+  "groups": [{ "id": "biceps-compound", "type": "compound", "restSeconds": 120 }],
+  "exercises": [
+    { "name": "Lat Pulldown", "exerciseId": "lat-pulldown", "machineBrand": "NewTech (뉴텍)", "weightUnit": "kg", "loadType": "pin-loaded", "sets": 3, "reps": 10, "weight": 50 },
+    { "name": "Barbell Curl", "groupId": "biceps-compound", "sets": 3, "reps": 10, "weight": 25 },
+    { "name": "Hammer Curl", "groupId": "biceps-compound", "sets": 3, "reps": 12, "weight": 10 }
+  ]
+}
+```
+
+- **묶음:** `type`은 `superset`, `compound`, `giant`입니다. 묶인 종목은 나란히 옮겨지고, 모든 종목을 한 번씩 마친 라운드 뒤에만 쉽니다. `groups` 없이 보낸 `groupId`는 이전처럼 `ignoredFields`로 알립니다.
+- **기구:** 사용 중인 헬스장에서 `machineBrand`, `weightUnit`, `loadType`이 맞는 기구를 찾습니다. `NewTech (뉴텍)`, `NewTech`, `뉴텍`은 같은 브랜드로 봅니다. `weightUnit`을 생략하면 kg입니다.
+- **맞는 기구가 없을 때:** 초안은 저장하고 브랜드 이름만 남깁니다. `unresolvedDetails`에 `reason`(`no_machine_registered`, `brand_not_registered`, `unit_mismatch`, `load_type_mismatch`, `ambiguous_machine`)과 등록된 기구 목록을 알려 줍니다. `unresolvedExercises`에도 `종목: 사유` 형식으로 추가합니다.
+- **브랜드를 보내지 않으면** 기구를 자동으로 지정하지 않습니다.
+- **만료:** 14일 동안 처리하지 않은 초안은 `expired`가 되고 앱에서 사라집니다.
+- **이전 상태값:** 0.2.0의 `queued`, `delivered`, `accepted`, `dismissed`는 `get_draft_status`의 `delivery`에 있습니다.
+- **`routineId`:** 초안은 운동을 시작할 뿐 루틴으로 저장되지 않으므로 항상 `null`입니다.
+
+모든 도구에 `outputSchema`가 있고 결과를 `structuredContent`와 기존 텍스트로 함께 보냅니다. MCP `2025-06-18`을 요청한 앱은 그 버전으로, 이전 앱은 `2025-03-26`으로 연결됩니다.
 
 ### 웹훅
 

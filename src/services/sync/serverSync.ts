@@ -31,7 +31,7 @@ export interface ServerLink {
   /** The copy that would be replaced, shown when the user has to decide. */
   conflict?: ServerCopy;
   /** Draft decisions the server has not received yet. */
-  resolved: { id: string; status: 'accepted' | 'dismissed' }[];
+  resolved: { id: string; status: 'accepted' | 'dismissed'; sessionId?: string; at?: string }[];
   /** Finished and canceled workouts the server has not been told about yet. */
   events?: WorkoutEvent[];
 }
@@ -142,7 +142,7 @@ function fingerprint(text: string): string {
 
 async function sendResolved(link: ServerLink) {
   for (const item of link.resolved) {
-    await request(link.address, `drafts/${encodeURIComponent(item.id)}`, { method: 'POST', token: link.token, body: { status: item.status } });
+    await request(link.address, `drafts/${encodeURIComponent(item.id)}`, { method: 'POST', token: link.token, body: { status: item.status, sessionId: item.sessionId, at: item.at } });
     const current = loadServerLink();
     if (current?.token === link.token) patch(link.token, { resolved: current.resolved.filter(entry => entry.id !== item.id) });
   }
@@ -255,10 +255,10 @@ export async function loadDrafts(): Promise<ServerDraft[]> {
 }
 
 /** Records the decision locally first, so it survives being offline. */
-export function resolveDraft(id: string, status: 'accepted' | 'dismissed') {
+export function resolveDraft(id: string, status: 'accepted' | 'dismissed', sessionId?: string) {
   const link = loadServerLink();
   if (!link) return;
-  patch(link.token, { resolved: [...link.resolved.filter(item => item.id !== id), { id, status }] });
+  patch(link.token, { resolved: [...link.resolved.filter(item => item.id !== id), { id, status, sessionId, at: new Date().toISOString() }] });
   void syncNow();
 }
 
