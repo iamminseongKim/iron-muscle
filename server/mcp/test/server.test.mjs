@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { createLink, findUserByName, revokeAccess } from '../src/accounts.mjs';
+import { createLink, findUserByName, redeemLink, revokeAccess } from '../src/accounts.mjs';
 import { createApp } from '../src/app.mjs';
 import { schemaProblem } from '../../../scripts/schema-check.mjs';
 import { openDatabase, saveBackup } from '../src/db.mjs';
@@ -544,6 +544,66 @@ test('AI apps can register themselves', async () => {
   assert.ok(left.length === 2 && left.includes(client.client_id));
   for (let i = 0; i < 20; i++) await register({}, '198.51.100.2');
   assert.equal((await register({ redirect_uris: [REDIRECT] }, '198.51.100.2')).status, 429);
+});
+
+test('only the administrator can create invitation links in a browser', async () => {
+  const { createServer } = await import('node:net');
+  const probe = createServer();
+  await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
+  const { port } = probe.address();
+  await new Promise(resolve => probe.close(resolve));
+  const base = `http://127.0.0.1:${port}`;
+  const store = openDatabase(':memory:');
+  const app = createApp({ db: store, issuer: base, maxUsers: 3, adminUser: 'owner' });
+  await new Promise(resolve => app.server.listen(port, '127.0.0.1', resolve));
+  try {
+    for (const username of ['owner', 'guest']) await redeemLink(store, createLink(store, 'invite'), { username, password: PASSWORD }, 3);
+    const visit = browser();
+    const go = (path, form, headers) => visit(`${base}${path}`, { form, headers });
+    const links = () => store.prepare('select count(*) as count from links').get().count;
+    const login = (username, password = PASSWORD) => go('/invite/login', { username, password });
+
+    assert.equal((await go('/')).headers.get('location'), '/invite');
+    assert.ok((await (await go('/invite')).text()).includes('action="/invite/login"'));
+    assert.equal((await go('/invite', {})).status, 303, 'creating a link needs a sign-in');
+    assert.equal((await login('guest')).status, 403);
+    assert.equal((await login('owner', 'wrong password')).status, 401);
+    assert.equal(links(), 0);
+
+    const signedIn = await login('Owner');
+    assert.equal(signedIn.status, 303);
+    assert.match(signedIn.headers.get('set-cookie'), /Path=\/invite; HttpOnly; SameSite=Strict/);
+    assert.ok((await (await go('/invite')).text()).includes('2/3'));
+    assert.ok((await (await go('/invite', undefined, { 'accept-language': 'en' })).text()).includes('Create invitation link'));
+    assert.equal((await go('/invite', {}, { origin: 'https://evil.example' })).status, 403);
+    assert.equal(links(), 0);
+    const created = await go('/invite', {});
+    const html = await created.text();
+    const script = /<script>([\s\S]*)<\/script>/.exec(html)[1];
+    assert.ok(created.headers.get('content-security-policy').includes(createHash('sha256').update(script).digest('base64')));
+    const path = new URL(/value="([^"]+\/link\/[^"]+)"/.exec(html)[1]).pathname;
+    assert.equal((await go(path, { username: 'friend', password: PASSWORD })).status, 200);
+    assert.equal((await go('/invite', {})).status, 409, 'the account limit applies');
+    assert.equal(links(), 0);
+
+    // Signing out, revoking, and expiry all end the session on the server.
+    const signedOut = async () => (await (await go('/invite')).text()).includes('action="/invite/login"');
+    await go('/invite/logout', {});
+    assert.equal(store.prepare('select count(*) as count from admin_sessions').get().count, 0);
+    await login('owner');
+    assert.equal(await signedOut(), false);
+    revokeAccess(store, findUserByName(store, 'owner').id);
+    assert.equal(await signedOut(), true);
+    await login('owner');
+    store.prepare('update admin_sessions set expires_at = 1').run();
+    assert.equal(await signedOut(), true);
+  } finally {
+    app.server.closeAllConnections();
+    await new Promise(resolve => app.server.close(resolve));
+    await app.webhooks.close();
+    store.close();
+  }
+  assert.equal((await fetch(`${issuer}/invite`)).status, 404, 'no page without an administrator');
 });
 
 test('a database from the first release is upgraded in place', async () => {

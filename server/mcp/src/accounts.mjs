@@ -5,6 +5,7 @@ import { sha256, transaction } from './db.mjs';
 const scrypt = promisify(scryptCallback);
 const SCRYPT = { N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
 const LINK_TTL_MS = 72 * 60 * 60 * 1000;
+export const ADMIN_SESSION_MS = 30 * 60 * 1000;
 
 export const MIN_PASSWORD_LENGTH = 12;
 const MAX_PASSWORD_LENGTH = 200;
@@ -48,6 +49,22 @@ export function createLink(db, kind, userId = null) {
 export const findLink = (db, token) =>
   db.prepare('select * from links where token_hash = ? and expires_at >= ?').get(sha256(token), Date.now());
 
+export const countUsers = db => db.prepare('select count(*) as total from users').get().total;
+
+/** Signs the administrator in to the invitation page. Only the hash of the token is stored. */
+export function createAdminSession(db, userId) {
+  const token = randomBytes(32).toString('base64url');
+  db.prepare('delete from admin_sessions where expires_at < ?').run(Date.now());
+  db.prepare('insert into admin_sessions (token_hash, user_id, expires_at) values (?, ?, ?)').run(sha256(token), userId, Date.now() + ADMIN_SESSION_MS);
+  return token;
+}
+
+export const findAdminSession = (db, token) => token && db.prepare(
+  'select users.id, username from admin_sessions join users on users.id = user_id where token_hash = ? and expires_at >= ?'
+).get(sha256(token), Date.now());
+
+export const endAdminSession = (db, token) => db.prepare('delete from admin_sessions where token_hash = ?').run(sha256(token));
+
 /** Signs in one app installation. Only the hash of its token is stored. */
 export function createDevice(db, userId) {
   const token = randomBytes(32).toString('base64url');
@@ -62,6 +79,7 @@ export const findDevice = (db, token) => token && db.prepare(
 /** Ends every AI connection, app sign-in, and login session of a user. */
 export function revokeAccess(db, userId) {
   db.prepare('delete from oidc where account_id = ?').run(userId);
+  db.prepare('delete from admin_sessions where user_id = ?').run(userId);
   db.prepare('delete from devices where user_id = ?').run(userId);
   db.prepare('delete from commands where user_id = ?').run(userId);
   db.prepare('delete from webhooks where user_id = ?').run(userId);
@@ -86,7 +104,7 @@ export async function redeemLink(db, token, { username, password }, maxUsers) {
       const name = username.trim().toLowerCase();
       if (!USERNAME.test(name)) throw new AccountError('이름은 영문 소문자, 숫자, -, _로 3~32자여야 합니다.');
       if (findUserByName(db, name)) throw new AccountError('이미 사용 중인 이름입니다.');
-      if (db.prepare('select count(*) as total from users').get().total >= maxUsers) {
+      if (countUsers(db) >= maxUsers) {
         throw new AccountError('더 이상 계정을 만들 수 없습니다. 관리자에게 문의하세요.');
       }
       db.prepare('insert into users (id, username, password_hash, created_at) values (?, ?, ?, ?)')

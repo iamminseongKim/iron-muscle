@@ -5,7 +5,7 @@ import { firstRun } from './setup.mjs';
 
 const config = loadConfig();
 const db = openDatabase(config.database);
-const { server, webhooks } = createApp({ db, issuer: config.issuer, maxUsers: config.maxUsers });
+const { server, webhooks } = createApp({ db, issuer: config.issuer, maxUsers: config.maxUsers, adminUser: config.adminUser });
 
 server.listen(config.port, config.host, () => {
   console.log(`Iron Muscle server: ${config.issuer}`);

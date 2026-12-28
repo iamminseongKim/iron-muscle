@@ -16,6 +16,11 @@ create table if not exists links (
   user_id text references users(id) on delete cascade,
   expires_at integer not null
 ) strict;
+create table if not exists admin_sessions (
+  token_hash text primary key,
+  user_id text not null references users(id) on delete cascade,
+  expires_at integer not null
+) strict;
 create table if not exists clients (
   id text primary key,
   metadata text not null,

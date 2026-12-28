@@ -2,12 +2,15 @@ import { createServer } from 'node:http';
 import { handleMcpHttpRequest } from '../_generated/core.mjs';
 import { createApi } from './api.mjs';
 import { createCommands } from './commands.mjs';
-import { AccountError, authenticate, createLimiter, findLink, findUser, redeemLink } from './accounts.mjs';
+import {
+  AccountError, ADMIN_SESSION_MS, authenticate, countUsers, createAdminSession, createLimiter, createLink, endAdminSession,
+  findAdminSession, findLink, findUser, redeemLink,
+} from './accounts.mjs';
 import { createUserStore } from './db.mjs';
 import { createProvider, MCP_SCOPES } from './oidc.mjs';
 import { clientMetadata, roomForClient } from './registration.mjs';
 import { createWebhooks } from './webhooks.mjs';
-import { consentPage, donePage, errorPage, expiredLinkPage, linkPage, loginPage, PAGE_HEADERS } from './pages.mjs';
+import { adminLoginPage, consentPage, donePage, errorPage, expiredLinkPage, INVITE_HEADERS, invitePage, linkPage, loginPage, PAGE_HEADERS } from './pages.mjs';
 
 const FORM_LIMIT = 8 * 1024;
 const MCP_LIMIT = 1024 * 1024;
@@ -31,7 +34,7 @@ async function readBody(req, limit) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.3.0', answerMs, webhookOptions }) {
+export function createApp({ db, issuer, maxUsers = 10, adminUser = '', serverVersion = '0.4.0', answerMs, webhookOptions }) {
   const mcpUrl = `${issuer}/mcp`;
   const metadataUrl = `${issuer}/.well-known/oauth-protected-resource/mcp`;
   const provider = createProvider({ db, issuer, mcpUrl });
@@ -180,6 +183,42 @@ export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.3.0', a
     }
   }
 
+  /** Lets the configured administrator create sign-up links in a browser. */
+  async function handleInvite(req, res, action) {
+    const language = req.headers['accept-language'];
+    const token = /(?:^|;\s*)iron_admin=([\w-]+)/.exec(req.headers.cookie || '')?.[1];
+    const session = findAdminSession(db, token);
+    const admin = session?.username === adminUser ? session : null;
+    const cookie = (value, seconds) =>
+      `iron_admin=${value}; Path=/invite; HttpOnly; SameSite=Strict; Max-Age=${seconds}${issuer.startsWith('https:') ? '; Secure' : ''}`;
+    const goBack = headers => send(res, 303, undefined, { Location: '/invite', ...headers });
+    const show = (status, extra) =>
+      send(res, status, invitePage(language, { username: admin.username, users: countUsers(db), maxUsers, ...extra }), INVITE_HEADERS);
+
+    if (req.method === 'GET' && !action) return admin ? show(200) : sendPage(res, 200, adminLoginPage(language, {}));
+    if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
+    const form = await readForm(req);
+
+    if (action === 'login') {
+      const { username } = form;
+      const attempt = mayAttemptLogin(req, username);
+      if (!attempt.allowed) return sendPage(res, 429, adminLoginPage(language, { username, error: '시도 횟수가 너무 많습니다. 잠시 후 다시 시도하세요.' }));
+      const user = await authenticate(db, username, form.password);
+      if (!user) return sendPage(res, 401, adminLoginPage(language, { username, error: '사용자 이름 또는 비밀번호가 맞지 않습니다.' }));
+      if (user.username !== adminUser) return sendPage(res, 403, adminLoginPage(language, { username, error: '이 계정은 초대 링크를 만들 수 없습니다.' }));
+      attempt.succeeded();
+      return goBack({ 'Set-Cookie': cookie(createAdminSession(db, user.id), ADMIN_SESSION_MS / 1000) });
+    }
+    if (action === 'logout') {
+      if (token) endAdminSession(db, token);
+      return goBack({ 'Set-Cookie': cookie('', 0) });
+    }
+    if (action) throw new HttpError(404, 'Not found');
+    if (!admin) return goBack();
+    if (countUsers(db) >= maxUsers) return show(409);
+    return show(200, { link: `${issuer}/link/${createLink(db, 'invite')}` });
+  }
+
   async function route(req, res) {
     const { pathname } = new URL(req.url, issuer);
     const parts = pathname.split('/').slice(1);
@@ -199,6 +238,8 @@ export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.3.0', a
     if (pathname === '/reg') return handleRegistration(req, res);
     if (parts[0] === 'interaction' && parts.length <= 3) return handleInteraction(req, res, parts[1], parts[2]);
     if (parts[0] === 'link' && parts.length === 2) return handleLink(req, res, parts[1]);
+    if (adminUser && pathname === '/') return send(res, 302, undefined, { Location: '/invite' });
+    if (adminUser && parts[0] === 'invite' && parts.length <= 2) return handleInvite(req, res, parts[1]);
     // OAuth clients may look for either discovery document.
     if (pathname === '/.well-known/oauth-authorization-server') req.url = '/.well-known/openid-configuration';
     return handleOidc(req, res);

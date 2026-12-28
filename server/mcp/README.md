@@ -1,6 +1,6 @@
 # Iron Muscle MCP 서버
 
-초대받은 소수(기본 5명)가 AI 앱에서 자신의 운동 기록을 조회하고 앱을 조작할 수 있는 자체 호스팅 서버입니다. MCP, OAuth 로그인, 앱 동기화, SQLite 저장소가 한 프로세스에서 동작하며 DB는 첫 실행 때 자동으로 만들어집니다. 연결 방식은 [설계 문서](../../docs/mcp-connection-design.md)를 참고하세요.
+초대받은 소수(기본 10명)가 AI 앱에서 자신의 운동 기록을 조회하고 앱을 조작할 수 있는 자체 호스팅 서버입니다. MCP, OAuth 로그인, 앱 동기화, SQLite 저장소가 한 프로세스에서 동작하며 DB는 첫 실행 때 자동으로 만들어집니다. 연결 방식은 [설계 문서](../../docs/mcp-connection-design.md)를 참고하세요.
 
 ## 로컬 실행과 테스트
 
@@ -17,7 +17,7 @@ npm start    # http://localhost:8787/mcp
 
 1. 레포 루트에서 `node scripts/build-mcp-server.mjs`를 실행합니다.
 2. `server/mcp`를 `node_modules`와 `data`를 빼고 서버로 복사합니다. `_generated`는 포함해야 합니다.
-3. 서버의 `.env`에 `ISSUER=https://이름.duckdns.org`를 넣고 `docker compose up -d --build`를 실행합니다.
+3. 서버의 `.env`에 `ISSUER=https://이름.duckdns.org`를 넣고 `docker compose up -d --build`를 실행합니다. `ADMIN_USER=사용자이름`을 추가하면 그 계정이 웹에서 초대 링크를 만들 수 있고, `MAX_USERS`로 인원을 바꿉니다.
 4. `nginx.conf.example`로 새 사이트를 추가하고 `nginx -t`로 확인한 뒤 certbot으로 인증서를 발급합니다.
 5. `docker compose logs iron-mcp`에 표시된 링크로 첫 계정을 만듭니다. 계정이 없으면 재시작할 때마다 새 링크가 나오고 이전 링크는 만료됩니다.
 6. 앱의 MY → AI 연결에 주소를 입력하고 로그인합니다.
@@ -117,6 +117,10 @@ npm start    # http://localhost:8787/mcp
 ### AI 앱 자동 등록
 
 OAuth 메타데이터의 `registration_endpoint`(`/reg`)로 AI 앱이 스스로 등록합니다(RFC 7591). 등록만으로는 아무 기록도 볼 수 없고, 사용자가 로그인해 허용해야 연결됩니다. 앱 이름은 앱이 직접 정하므로 허용 화면의 ‘이동할 주소’를 확인하세요. 주소당 1시간에 20번으로 제한하고, 7일 동안 아무도 연결하지 않은 앱은 정리합니다.
+
+## 친구 초대
+
+`ADMIN_USER`로 지정한 계정으로 `https://이름.duckdns.org/invite`에 로그인해 초대 링크를 만듭니다. 링크 하나로 한 명만 가입할 수 있고 72시간 뒤 만료됩니다. 로그인은 30분 동안 유지되며 비밀번호를 재설정하거나 `revoke`를 실행하면 바로 끝납니다. `ADMIN_USER`가 없으면 이 페이지는 열리지 않습니다.
 
 ## 관리
 

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { detectLanguage, t } from '../_generated/core.mjs';
 import { MIN_PASSWORD_LENGTH } from './accounts.mjs';
 
@@ -35,6 +36,23 @@ export const PAGE_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
 };
 
+const COPY_SCRIPT = `
+const button = document.querySelector('[data-copy]'), field = document.querySelector('#link'), status = document.querySelector('[role=status]');
+button.hidden = false;
+button.onclick = async () => {
+  field.select();
+  let copied = true;
+  try { await navigator.clipboard.writeText(field.value); }
+  catch { field.select(); copied = document.execCommand('copy'); }
+  status.textContent = copied ? button.dataset.copied : button.dataset.failed;
+};`;
+
+/** The only page with a script: it copies the new link. */
+export const INVITE_HEADERS = {
+  ...PAGE_HEADERS,
+  'Content-Security-Policy': `${PAGE_HEADERS['Content-Security-Policy']}; script-src 'sha256-${createHash('sha256').update(COPY_SCRIPT).digest('base64')}'`,
+};
+
 function page(acceptLanguage, title, render) {
   const locale = detectLanguage((acceptLanguage || 'ko').split(/[,;]/)[0].trim());
   const text = (key, values = {}) =>
@@ -52,6 +70,24 @@ export const loginPage = (language, { uid, app, username = '', error }) =>
 <label>${text('비밀번호')}<input name="password" type="password" autocomplete="current-password" required></label>
 <button>${text('로그인')}</button></form>
 <form method="post" action="/interaction/${escape(uid)}/cancel"><button class="quiet">${text('취소')}</button></form>`);
+
+export const adminLoginPage = (language, { username = '', error }) =>
+  page(language, '친구 초대', text => `${alert(text, error)}
+<form method="post" action="/invite/login">
+<label>${text('사용자 이름')}<input name="username" value="${escape(username)}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
+<label>${text('비밀번호')}<input name="password" type="password" autocomplete="current-password" required></label>
+<button>${text('로그인')}</button></form>`);
+
+export const invitePage = (language, { username, users, maxUsers, link }) =>
+  page(language, '친구 초대', text => `<p>${text('가입한 계정: {count}/{max}', { count: users, max: maxUsers })}</p>
+${link ? `<label>${text('초대 링크')}<input id="link" value="${escape(link)}" readonly></label>
+<button type="button" data-copy data-copied="${text('복사했습니다.')}" data-failed="${text('복사하지 못했습니다.')}" hidden>${text('복사')}</button>
+<p class="note" role="status"></p>
+<p class="note">${text('한 명만 가입할 수 있고 72시간 뒤 만료됩니다. 이 링크는 다시 볼 수 없으니 지금 복사하세요.')}</p>` : ''}
+${users >= maxUsers ? `<p class="error" role="alert">${text('계정이 가득 차서 초대할 수 없습니다.')}</p>`
+    : `<form method="post" action="/invite"><button${link ? ' class="quiet"' : ''}>${text(link ? '링크 하나 더 만들기' : '초대 링크 만들기')}</button></form>`}
+<form method="post" action="/invite/logout"><button class="quiet">${text('로그아웃')}</button></form>
+<p class="note">${text('로그인한 계정: {user}', { user: username })}</p>${link ? `<script>${COPY_SCRIPT}</script>` : ''}`);
 
 export const consentPage = (language, { uid, app, username, host, scopes }) =>
   page(language, ['{app}에 연결할까요?', { app }], text => `<p>${text('이 앱이 할 수 있는 일')}</p>
