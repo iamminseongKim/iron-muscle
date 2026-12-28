@@ -38,7 +38,7 @@ flowchart LR
 
 ### 3.1 Tools
 
-| 이름 | 권한(예정 스코프) | 설명 | 재사용 유틸 |
+| 이름 | 필요 스코프 | 설명 | 재사용 유틸 |
 | --- | --- | --- | --- |
 | `search_exercises` | `workouts:read` | 8개 언어 다국어 검색 (`query`, `category`, `muscle`, `equipment`, `locale`, `limit`) | `matchesExerciseSearch`, `EXERCISES_DATABASE` |
 | `list_workouts` | `workouts:read` | 기간(`from`, `to`), 제목/회차(`query`), `programId`, `category` 필터 조회 | `WorkoutSession[]` |
@@ -47,6 +47,7 @@ flowchart LR
 | `get_active_workout` | `workouts:read` | 현재 진행 중 세션 반환 (없으면 `null`) | `activeSession` |
 | `get_gym_profile` | `profile:read` | 등록된 헬스장 기구 프로필 및 기본 세팅 | `GymEquipmentProfile` |
 | `list_routines` | `profile:read` | 저장된 루틴 목록 조회 | `Routine[]` |
+| `get_workout_import_guide` | 없음 | 초안 형식·허용값·예시 반환 (리소스를 지원하지 않는 클라이언트용) | `buildAiRoutinePrompt` |
 | `queue_workout_draft` | `routines:write` | 오늘의 운동 JSON/마크다운을 검증 후 Inbox에 적재 | `parseImportedWorkout` |
 
 후순위 후보 (Phase 2 확장):
@@ -86,8 +87,9 @@ flowchart LR
 2. **인증 및 스코프**:
    - 1인/초기 테스트: MY 화면에서 발급/폐기하는 해시 저장 Bearer Token
    - 다중 사용자/AI 비서 앱 공개 연동: OAuth 2.1 (PKCE + Dynamic Client Registration)
+   - 스코프는 도구·리소스의 목록과 호출에 모두 적용하며, 없으면 `-32003`으로 거부합니다. 로컬 stdio와 1인용 고정 토큰은 소유자로 보고 제한하지 않습니다.
    - 스코프: `workouts:read`, `profile:read`, `routines:write`, `workouts:write`
-3. **전송 계층**: `api/mcp.mjs`에서 Streamable HTTP (`POST /api/mcp`, `Origin` 검증, JSON-RPC 2.0 응답)로 `handleMcpRequest`를 그대로 호출합니다.
+3. **전송 계층**: `api/mcp.mjs`에서 Streamable HTTP (`POST /api/mcp`, SSE 미제공이므로 `GET`은 `405`, `Origin` 검증, JSON-RPC 2.0 응답)로 `handleMcpRequest`를 그대로 호출합니다.
 4. **앱 UI 연동**: 시작 화면의 ‘오늘 운동 가져오기’ 영역에 pending Inbox 초안 배지 및 미리보기 → 확인 후 시작 흐름을 연결하고, 관련 문구를 8개 언어 팩에 추가합니다.
 
 ## 6. 검증 범위

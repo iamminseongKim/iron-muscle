@@ -13,9 +13,9 @@
 | --- | --- | --- |
 | 설계 문서 | [mcp-design.md](file:///Users/minseong/study/iron-muscle/docs/mcp-design.md) | Phase 1(로컬 stdio) / Phase 2(원격 HTTP + 저장소) 전체 아키텍처, `Routine Inbox` 원칙, 스코프·다국어 규칙 |
 | 공통 타입 / 추상화 | [types.ts](file:///Users/minseong/study/iron-muscle/src/mcp/types.ts) | JSON-RPC 2.0, MCP Tool/Resource/Prompt 타입, `McpStore` 인터페이스 (저장소 교체 가능) |
-| MCP 코어 | [core.ts](file:///Users/minseong/study/iron-muscle/src/mcp/core.ts) | 의존성 없는 MCP 핸들러 (`protocolVersion: 2025-03-26`)<br>• **Tools (8개)**: `search_exercises`(8개 언어), `list_workouts`, `get_workout_detail`, `get_progress_summary`, `get_active_workout`, `get_gym_profile`, `list_routines`, `queue_workout_draft`<br>• **Resources (4개)**: `iron://workouts/recent`, `iron://profile/gym`, `iron://routines/list`, `iron://schema/workout-import`<br>• **Prompts (2개)**: `plan_today_workout`, `review_training_block` |
+| MCP 코어 | [core.ts](file:///Users/minseong/study/iron-muscle/src/mcp/core.ts) | 의존성 없는 MCP 핸들러 (`protocolVersion: 2025-03-26`)<br>• **Tools (9개)**: `search_exercises`(8개 언어), `list_workouts`, `get_workout_detail`, `get_progress_summary`, `get_active_workout`, `get_gym_profile`, `list_routines`, `get_workout_import_guide`, `queue_workout_draft`<br>• **Resources (4개)**: `iron://workouts/recent`, `iron://profile/gym`, `iron://routines/list`, `iron://schema/workout-import`<br>• **Prompts (2개)**: `plan_today_workout`, `review_training_block` |
 | 로컬 stdio 서버 | [mcp-stdio.mjs](file:///Users/minseong/study/iron-muscle/scripts/mcp-stdio.mjs) | DB 없이 로컬 `WorkoutBackup` JSON + `inbox.json` 파일로 동작하는 MCP 서버 |
-| 원격 HTTP 어댑터 | [http.ts](file:///Users/minseong/study/iron-muscle/src/mcp/http.ts) | Streamable HTTP (`GET`, `OPTIONS`, `POST`), 단건/배치 JSON-RPC, notification `202`, 상수 시간 Bearer 토큰 비교, `Origin` 검증 |
+| 원격 HTTP 어댑터 | [http.ts](file:///Users/minseong/study/iron-muscle/src/mcp/http.ts) | Streamable HTTP (`POST`, `OPTIONS`, `GET`은 `405`), 단건/배치 JSON-RPC, notification `202`, 상수 시간 Bearer 토큰 비교, `Origin` 검증 |
 | Vercel 엔드포인트 | [mcp.mjs](file:///Users/minseong/study/iron-muscle/api/mcp.mjs) | `/api/mcp` 서버리스 핸들러 (현재 Supabase 어댑터 연결) |
 | Supabase 어댑터/SQL | [supabaseStore.ts](file:///Users/minseong/study/iron-muscle/src/mcp/supabaseStore.ts)<br>[supabase-mcp-schema.sql](file:///Users/minseong/study/iron-muscle/docs/supabase-mcp-schema.sql) | 의존성 없는 PostgREST 어댑터, SHA-256 토큰 해시 조회, RLS 포함 SQL 스키마 |
 | 빌드 / 테스트 | [build-mcp.mjs](file:///Users/minseong/study/iron-muscle/scripts/build-mcp.mjs)<br>[test-mcp.mjs](file:///Users/minseong/study/iron-muscle/scripts/test-mcp.mjs)<br>[test-mcp-http.mjs](file:///Users/minseong/study/iron-muscle/scripts/test-mcp-http.mjs) | `npm run build:mcp` (`npm run build`에 포함), 프로토콜·도구·HTTP·인증·배치 테스트 |
@@ -24,7 +24,7 @@
 - `npm run build:mcp`: `api/_generated/mcp-bundle.mjs` 빌드 통과 (`.gitignore` 처리)
 - `npx tsc --noEmit`: 통과
 - `npm test`: **33/33 테스트 스위트 통과**
-- `api/mcp.mjs` `GET` 스모크 테스트: `200` 응답 확인 (`configured: false` — env 미설정 시 예상 동작, `POST`는 `503`)
+- `api/mcp.mjs`: SSE를 제공하지 않으므로 `GET`은 `405`, env 미설정 시 `POST`는 `503`
 
 ### 1.3 아직 미구현된 부분
 - 앱 내 동기화 API (`/api/mcp-sync.mjs`)

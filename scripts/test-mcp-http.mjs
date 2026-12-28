@@ -8,7 +8,6 @@ const built = await build({
   stdin: {
     contents: [
       "export { handleMcpHttpRequest, safeTokenEqual } from './src/mcp/http';",
-      "export { MCP_PROTOCOL_VERSION } from './src/mcp/types';",
       "export { AI_ROUTINE_EXAMPLE } from './src/utils/aiRoutineImport';",
     ].join('\n'),
     resolveDir: process.cwd(),
@@ -19,7 +18,7 @@ const built = await build({
   format: 'esm',
 });
 
-const { handleMcpHttpRequest, safeTokenEqual, MCP_PROTOCOL_VERSION, AI_ROUTINE_EXAMPLE } = await import(
+const { handleMcpHttpRequest, safeTokenEqual, AI_ROUTINE_EXAMPLE } = await import(
   `data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`
 );
 
@@ -59,12 +58,10 @@ assert.equal(safeTokenEqual('abc', 'abc'), true);
 assert.equal(safeTokenEqual('abc', 'abd'), false);
 assert.equal(safeTokenEqual('abc', 'ab'), false);
 
-// GET metadata endpoint
-const getRes = await handleMcpHttpRequest({ method: 'GET', headers: {}, body: null }, options);
-assert.equal(getRes.status, 200);
-assert.equal(getRes.body.protocolVersion, MCP_PROTOCOL_VERSION);
-assert.equal(getRes.body.transport, 'streamable-http');
-assert.equal(getRes.body.authRequired, true);
+// GET would open an SSE stream, which is not offered
+const getRes = await handleMcpHttpRequest({ method: 'GET', headers: { accept: 'text/event-stream' }, body: null }, options);
+assert.equal(getRes.status, 405);
+assert.equal(getRes.headers.Allow, 'POST, OPTIONS');
 
 // OPTIONS preflight
 const optRes = await handleMcpHttpRequest(
@@ -151,6 +148,6 @@ assert.equal(batchRes.status, 200);
 assert.equal(batchRes.body.length, 2);
 assert.equal(batchRes.body[0].id, 1);
 assert.equal(batchRes.body[1].id, 2);
-assert.equal(batchRes.body[1].result.tools.length, 8);
+assert.equal(batchRes.body[1].result.tools.length, 9);
 
 console.log('MCP HTTP Streamable transport, auth, CORS, and batch tests passed');

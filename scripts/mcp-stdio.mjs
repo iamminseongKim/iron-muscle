@@ -1,12 +1,16 @@
 #!/usr/bin/env node
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
 import { webcrypto } from 'node:crypto';
 import { build } from 'esbuild';
 
 globalThis.crypto ??= webcrypto;
+
+// MCP clients may launch this script from any working directory.
+const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 function parseArgs(argv) {
   const options = {
@@ -44,7 +48,7 @@ async function loadMcpRuntime() {
         "export { handleMcpRequest } from './src/mcp/core';",
         "export { parseBackup } from './src/utils/backup';",
       ].join('\n'),
-      resolveDir: process.cwd(),
+      resolveDir: PROJECT_ROOT,
     },
     bundle: true,
     write: false,
@@ -83,12 +87,15 @@ async function main() {
     },
     async listDrafts() {
       if (!existsSync(options.inbox)) return [];
+      // Fail instead of treating a damaged inbox as empty, which would overwrite its drafts.
+      let parsed;
       try {
-        const parsed = JSON.parse(await readFile(options.inbox, 'utf8'));
-        return Array.isArray(parsed) ? parsed : [];
-      } catch {
-        return [];
+        parsed = JSON.parse(await readFile(options.inbox, 'utf8'));
+      } catch (error) {
+        throw new Error(`Cannot read draft inbox: ${error instanceof Error ? error.message : String(error)}`);
       }
+      if (!Array.isArray(parsed)) throw new Error('Cannot read draft inbox: expected a JSON array');
+      return parsed;
     },
     async queueDraft(draft) {
       const existing = await this.listDrafts();
@@ -97,7 +104,9 @@ async function main() {
       if (!existsSync(dir)) {
         await mkdir(dir, { recursive: true });
       }
-      await writeFile(options.inbox, JSON.stringify(next, null, 2), 'utf8');
+      const temporary = `${options.inbox}.${process.pid}.tmp`;
+      await writeFile(temporary, JSON.stringify(next, null, 2), 'utf8');
+      await rename(temporary, options.inbox);
       return draft;
     },
   };
@@ -111,7 +120,7 @@ async function main() {
 
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
 
-  rl.on('line', async line => {
+  async function handleLine(line) {
     const trimmed = line.trim();
     if (!trimmed) return;
     let request;
@@ -128,11 +137,13 @@ async function main() {
     if (response !== null) {
       process.stdout.write(`${JSON.stringify(response)}\n`);
     }
-  });
+  }
 
-  rl.on('close', () => {
-    process.exit(0);
-  });
+  // One request at a time: queueDraft is a read-modify-write on the inbox file.
+  // Reading ends when stdin closes, after every received request has been answered.
+  for await (const line of rl) {
+    await handleLine(line);
+  }
 }
 
 main().catch(error => {

@@ -22,8 +22,6 @@ export interface McpHttpOptions {
   getContext?: () => Promise<McpContext>;
   /** Optional comma-separated or array allowlist of Origin values. */
   allowedOrigins?: string[];
-  serverName?: string;
-  serverVersion?: string;
 }
 
 const CORS_BASE_HEADERS: Record<string, string> = {
@@ -115,24 +113,11 @@ export async function handleMcpHttpRequest(
     return { status: 204, headers };
   }
 
-  if (method === 'GET') {
-    return {
-      status: 200,
-      headers: { ...headers, 'Content-Type': 'application/json' },
-      body: {
-        name: options.serverName || 'iron-muscle-mcp',
-        version: options.serverVersion || '0.1.0',
-        protocolVersion: MCP_PROTOCOL_VERSION,
-        transport: 'streamable-http',
-        authRequired: Boolean(options.bearerToken || options.authenticate),
-      },
-    };
-  }
-
+  // GET is reserved for opening an SSE stream, which this server does not offer (405 per spec).
   if (method !== 'POST') {
     return {
       status: 405,
-      headers: { ...headers, Allow: 'GET, POST, OPTIONS', 'Content-Type': 'application/json' },
+      headers: { ...headers, Allow: 'POST, OPTIONS', 'Content-Type': 'application/json' },
       body: { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Method not allowed' } },
     };
   }

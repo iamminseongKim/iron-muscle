@@ -61,7 +61,7 @@ export async function lookupSupabaseToken(
   if (!row?.user_id) return null;
   return {
     userId: row.user_id,
-    scopes: Array.isArray(row.scopes) ? row.scopes : ['workouts:read', 'profile:read', 'routines:write'],
+    scopes: Array.isArray(row.scopes) ? row.scopes : [],
   };
 }
 

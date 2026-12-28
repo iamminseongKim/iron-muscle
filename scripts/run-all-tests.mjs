@@ -39,6 +39,7 @@ const testFiles = [
   'test-mobile-resilience.mjs',
   'test-mcp.mjs',
   'test-mcp-http.mjs',
+  'test-mcp-stdio.mjs',
 ];
 
 const startTime = Date.now();

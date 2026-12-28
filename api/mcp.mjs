@@ -23,15 +23,6 @@ export default async function handler(req, res) {
   const allowedOrigins = parseAllowedOrigins(process.env.IRON_MCP_ALLOWED_ORIGINS);
   const configured = Boolean(supabaseUrl && serviceRoleKey);
 
-  if (req.method === 'GET') {
-    const result = await handleMcpHttpRequest(
-      { method: req.method, headers: req.headers || {}, body: req.body },
-      { allowedOrigins, bearerToken: staticBearerToken || (configured ? 'supabase' : undefined) }
-    );
-    Object.entries(result.headers).forEach(([key, value]) => res.setHeader(key, value));
-    return res.status(result.status).json({ ...result.body, configured });
-  }
-
   if (req.method === 'POST' && !configured) {
     return res.status(503).json({
       jsonrpc: '2.0',
@@ -77,6 +68,7 @@ export default async function handler(req, res) {
             serviceRoleKey,
             userId: lookedUp.userId,
           }),
+          scopes: lookedUp.scopes,
           defaultLocale,
           serverName: 'iron-muscle-mcp',
           serverVersion: '0.2.0',

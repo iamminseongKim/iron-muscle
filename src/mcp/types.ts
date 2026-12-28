@@ -73,8 +73,12 @@ export interface McpStore {
   listDrafts?(): Promise<WorkoutDraftRecord[]>;
 }
 
+export type McpScope = 'workouts:read' | 'profile:read' | 'routines:write';
+
 export interface McpContext {
   store: McpStore;
+  /** Scopes granted to the caller. Omit only for trusted owner access (local stdio, single-user token). */
+  scopes?: readonly string[];
   defaultLocale?: Language;
   serverName?: string;
   serverVersion?: string;

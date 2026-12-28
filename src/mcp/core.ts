@@ -18,6 +18,7 @@ import {
   type McpContext,
   type McpPromptDefinition,
   type McpResourceDefinition,
+  type McpScope,
   type McpToolDefinition,
   type WorkoutDraftRecord,
 } from './types';
@@ -114,13 +115,22 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     },
   },
   {
+    name: 'get_workout_import_guide',
+    description: 'Return the workout format (fields, allowed values, limits, muscle IDs, JSON example) accepted by queue_workout_draft. Call this before composing a draft.',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {},
+    },
+  },
+  {
     name: 'queue_workout_draft',
-    description: 'Validate a workout routine (JSON or Markdown table using the Iron Muscle import schema) and enqueue it into the draft inbox without modifying existing workout history.',
+    description: 'Validate a workout routine (JSON or Markdown table using the Iron Muscle import schema) and enqueue it into the draft inbox without modifying existing workout history. Call get_workout_import_guide first for the format.',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     inputSchema: {
       type: 'object',
       properties: {
-        raw: { type: 'string', description: 'Workout JSON object string or Markdown table following iron://schema/workout-import.' },
+        raw: { type: 'string', description: 'One workout session as a JSON object string (title, exercises[] with name, sets, reps, weight, weightUnit, restSeconds) or a Markdown table. Full format: get_workout_import_guide.' },
         source: { type: 'string', description: 'Optional caller label (e.g., pickle, muse, dot, assistant).' },
       },
       required: ['raw'],
@@ -176,6 +186,43 @@ export const MCP_PROMPTS: McpPromptDefinition[] = [
   },
 ];
 
+const TOOL_SCOPES: Record<string, McpScope | null> = {
+  search_exercises: 'workouts:read',
+  list_workouts: 'workouts:read',
+  get_workout_detail: 'workouts:read',
+  get_progress_summary: 'workouts:read',
+  get_active_workout: 'workouts:read',
+  get_gym_profile: 'profile:read',
+  list_routines: 'profile:read',
+  get_workout_import_guide: null,
+  queue_workout_draft: 'routines:write',
+};
+
+const RESOURCE_SCOPES: Record<string, McpScope | null> = {
+  'iron://workouts/recent': 'workouts:read',
+  'iron://profile/gym': 'profile:read',
+  'iron://routines/list': 'profile:read',
+  'iron://schema/workout-import': null,
+};
+
+function hasScope(context: McpContext, scope: McpScope | null | undefined): boolean {
+  return !scope || !context.scopes || context.scopes.includes(scope);
+}
+
+function requireScope(context: McpContext, scope: McpScope | null | undefined): void {
+  if (!hasScope(context, scope)) {
+    throw Object.assign(new Error(`Insufficient scope: ${scope} is required`), { code: -32003 });
+  }
+}
+
+function workoutImportGuide(): string {
+  return [
+    'Pass the final workout to `queue_workout_draft` as `raw` instead of printing a JSON code block. Skip questions the user has already answered.',
+    buildAiRoutinePrompt(),
+    `### Example JSON\n\`\`\`json\n${AI_ROUTINE_EXAMPLE}\n\`\`\``,
+  ].join('\n\n');
+}
+
 function resolveLocale(value: unknown, fallback: Language = 'ko'): Language {
   if (typeof value === 'string' && value in languages) return value as Language;
   return fallback;
@@ -223,6 +270,9 @@ function clampInt(value: unknown, fallback: number, min: number, max: number): n
 }
 
 async function callTool(name: string, args: Record<string, unknown>, context: McpContext) {
+  requireScope(context, TOOL_SCOPES[name]);
+  if (name === 'get_workout_import_guide') return textResult(workoutImportGuide());
+
   const defaultLocale = context.defaultLocale || 'ko';
   const backup = await context.store.loadBackup();
   const catalog = resolveCatalog(backup.customExercises || []);
@@ -464,6 +514,7 @@ async function callTool(name: string, args: Record<string, unknown>, context: Mc
 }
 
 async function readResource(uri: string, context: McpContext) {
+  requireScope(context, RESOURCE_SCOPES[uri]);
   const defaultLocale = context.defaultLocale || 'ko';
   const backup = await context.store.loadBackup();
 
@@ -486,9 +537,8 @@ async function readResource(uri: string, context: McpContext) {
       };
     }
     case 'iron://schema/workout-import': {
-      const text = `${buildAiRoutinePrompt()}\n\n### Example JSON\n\`\`\`json\n${AI_ROUTINE_EXAMPLE}\n\`\`\``;
       return {
-        contents: [{ uri, mimeType: 'text/markdown', text }],
+        contents: [{ uri, mimeType: 'text/markdown', text: workoutImportGuide() }],
       };
     }
     default:
@@ -513,7 +563,7 @@ function getPrompt(name: string, args: Record<string, unknown>, context: McpCont
               text: [
                 `Respond in locale "${locale}".`,
                 `1. Read recent workouts via \`list_workouts\` or resource \`iron://workouts/recent\`.`,
-                `2. Read available machines via \`get_gym_profile\` and import schema via \`iron://schema/workout-import\`.`,
+                `2. Read available machines via \`get_gym_profile\` and the draft format via \`get_workout_import_guide\`.`,
                 `3. Design a single workout session for focus="${focus}", goal="${goal}", availableMinutes=${minutes}. Do NOT auto-assign machineBrand values and do NOT invent exerciseId values unless verified via \`search_exercises\`.`,
                 `4. Call \`queue_workout_draft\` with valid JSON so the user can preview and start it inside Iron Muscle.`,
               ].join('\n'),
@@ -550,7 +600,7 @@ export async function handleMcpRequest(
   request: JsonRpcRequest,
   context: McpContext
 ): Promise<JsonRpcResponse | null> {
-  const id = request.id ?? null;
+  const id = request?.id ?? null;
 
   if (!request || request.jsonrpc !== '2.0' || typeof request.method !== 'string') {
     return rpcError(id, -32600, 'Invalid JSON-RPC request');
@@ -587,7 +637,7 @@ export async function handleMcpRequest(
         return { jsonrpc: '2.0', id, result: {} };
 
       case 'tools/list':
-        return { jsonrpc: '2.0', id, result: { tools: MCP_TOOLS } };
+        return { jsonrpc: '2.0', id, result: { tools: MCP_TOOLS.filter(tool => hasScope(context, TOOL_SCOPES[tool.name])) } };
 
       case 'tools/call': {
         const toolName = typeof params.name === 'string' ? params.name : '';
@@ -600,7 +650,7 @@ export async function handleMcpRequest(
       }
 
       case 'resources/list':
-        return { jsonrpc: '2.0', id, result: { resources: MCP_RESOURCES } };
+        return { jsonrpc: '2.0', id, result: { resources: MCP_RESOURCES.filter(resource => hasScope(context, RESOURCE_SCOPES[resource.uri])) } };
 
       case 'resources/read': {
         const uri = typeof params.uri === 'string' ? params.uri : '';

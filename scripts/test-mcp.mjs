@@ -135,7 +135,7 @@ assert.equal(unknownMethod.error.code, -32601);
 
 // Discovery lists
 const tools = (await call('tools/list')).result.tools;
-assert.equal(tools.length, 8);
+assert.equal(tools.length, 9);
 const resources = (await call('resources/list')).result.resources;
 assert.equal(resources.length, 4);
 const prompts = (await call('prompts/list')).result.prompts;
@@ -190,6 +190,26 @@ assert.equal(sampleBackup.sessions.length, 2, 'existing sessions must remain unt
 const invalidDraft = await call('tools/call', { name: 'queue_workout_draft', arguments: { raw: '{"broken": true}' } });
 assert.equal(invalidDraft.result.isError, true);
 assert.equal(drafts.length, 1);
+
+// The import format is reachable through tools alone, for clients without resource support
+const guide = (await call('tools/call', { name: 'get_workout_import_guide', arguments: {} })).result.content[0].text;
+assert.ok(guide.includes('restSeconds') && guide.includes('primaryMuscles') && guide.includes(AI_ROUTINE_EXAMPLE));
+
+// Scopes limit discovery, tools, and resources
+const scoped = (scopes, method, params) => handleMcpRequest({ jsonrpc: '2.0', id: 1, method, params }, { ...context, scopes });
+const readOnly = ['workouts:read'];
+const readOnlyTools = (await scoped(readOnly, 'tools/list')).result.tools.map(tool => tool.name);
+assert.ok(readOnlyTools.includes('list_workouts') && readOnlyTools.includes('get_workout_import_guide'));
+assert.ok(!readOnlyTools.includes('queue_workout_draft') && !readOnlyTools.includes('get_gym_profile'));
+assert.equal((await scoped(readOnly, 'tools/call', { name: 'queue_workout_draft', arguments: { raw: AI_ROUTINE_EXAMPLE } })).error.code, -32003);
+assert.equal(drafts.length, 1, 'a read-only token must not queue drafts');
+assert.equal((await scoped(readOnly, 'resources/read', { uri: 'iron://profile/gym' })).error.code, -32003);
+assert.ok((await scoped(readOnly, 'tools/call', { name: 'list_workouts', arguments: {} })).result);
+assert.equal((await scoped([], 'tools/call', { name: 'list_workouts', arguments: {} })).error.code, -32003);
+assert.deepEqual((await scoped([], 'resources/list')).result.resources.map(item => item.uri), ['iron://schema/workout-import']);
+
+// Every published tool and resource has an explicit scope decision
+assert.deepEqual((await scoped([], 'tools/list')).result.tools.map(tool => tool.name), ['get_workout_import_guide']);
 
 // Resources
 for (const resource of resources) {
