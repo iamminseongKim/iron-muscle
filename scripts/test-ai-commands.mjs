@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
 import { build } from 'esbuild';
 
+// Node 18 has no global crypto
+globalThis.crypto ??= webcrypto;
 const data = new Map();
 globalThis.localStorage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, String(value)), removeItem: key => data.delete(key) };
 globalThis.window = new EventTarget();
@@ -10,7 +13,7 @@ globalThis.CustomEvent ??= class extends Event { constructor(type, options) { su
 const built = await build({
   stdin: { contents: "export * from './src/services/sync/commands'; export { CONTROL_TOOLS } from './src/mcp/control'; export { handleRemoteCommand } from './src/services/sync/remoteControl'; export { createBackup } from './src/utils/backup';", resolveDir: process.cwd() },
   bundle: true, write: false, platform: 'node', format: 'esm', jsx: 'automatic', define: { 'import.meta.env': '{}' },
-  banner: { js: "import { createRequire } from 'node:module'; const require = createRequire('file:///' + process.cwd() + '/');" },
+  banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(process.cwd() + '/');" },
 });
 const app = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 const run = (action, args = {}, at) => app.runCommand(action, args, at).result;
