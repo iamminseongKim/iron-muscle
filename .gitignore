@@ -3,9 +3,9 @@ logs
 *.log
 
 node_modules
+.vite/
 dist
 dist-ssr
-api/_generated/
 server/mcp/_generated/
 server/mcp/data/
 server/mcp/.env
@@ -39,7 +39,6 @@ ios/App/App.xcworkspace/xcuserdata/
 
 # Runtime artwork must ship with the web/native app.
 !public/anatomy/*.png
-!public/screenshots/*.png
 
 # Never commit signing keys or personal recovery exports.
 *.jks

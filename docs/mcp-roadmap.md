@@ -15,15 +15,11 @@
 | MCP 코어 | [core.ts](../src/mcp/core.ts) | 의존성 없는 MCP 핸들러 (`protocolVersion: 2025-03-26`)<br>• **Tools (9개)**: `search_exercises`(8개 언어), `list_workouts`, `get_workout_detail`, `get_progress_summary`, `get_active_workout`, `get_gym_profile`, `list_routines`, `get_workout_import_guide`, `queue_workout_draft`<br>• **Resources (4개)**: `iron://workouts/recent`, `iron://profile/gym`, `iron://routines/list`, `iron://schema/workout-import`<br>• **Prompts (2개)**: `plan_today_workout`, `review_training_block` |
 | 로컬 stdio 서버 | [mcp-stdio.mjs](../scripts/mcp-stdio.mjs) | DB 없이 로컬 `WorkoutBackup` JSON + `inbox.json` 파일로 동작하는 MCP 서버 |
 | 원격 HTTP 어댑터 | [http.ts](../src/mcp/http.ts) | Streamable HTTP (`POST`, `OPTIONS`, `GET`은 `405`), 단건/배치 JSON-RPC, notification `202`, 상수 시간 Bearer 토큰 비교, `Origin` 검증 |
-| Vercel 엔드포인트 | [mcp.mjs](../api/mcp.mjs) | `/api/mcp` 서버리스 핸들러 (현재 Supabase 어댑터 연결) |
-| Supabase 어댑터/SQL | [supabaseStore.ts](../src/mcp/supabaseStore.ts)<br>[supabase-mcp-schema.sql](./supabase-mcp-schema.sql) | 의존성 없는 PostgREST 어댑터, SHA-256 토큰 해시 조회, RLS 포함 SQL 스키마 |
-| 빌드 / 테스트 | [build-mcp.mjs](../scripts/build-mcp.mjs)<br>[test-mcp.mjs](../scripts/test-mcp.mjs)<br>[test-mcp-http.mjs](../scripts/test-mcp-http.mjs) | `npm run build:mcp` (`npm run build`에 포함), 프로토콜·도구·HTTP·인증·배치 테스트 |
+| 빌드 / 테스트 | [build-mcp-server.mjs](../scripts/build-mcp-server.mjs)<br>[test-mcp.mjs](../scripts/test-mcp.mjs)<br>[test-mcp-http.mjs](../scripts/test-mcp-http.mjs) | 서버용 코어 묶음, 프로토콜·도구·HTTP·인증·배치 테스트 |
 
 ### 1.2 검증 결과
-- `npm run build:mcp`: `api/_generated/mcp-bundle.mjs` 빌드 통과 (`.gitignore` 처리)
 - `npx tsc --noEmit`: 통과
 - `npm test`: **33/33 테스트 스위트 통과**
-- `api/mcp.mjs`: SSE를 제공하지 않으므로 `GET`은 `405`, env 미설정 시 `POST`는 `503`
 
 ---
 
@@ -109,4 +105,4 @@ flowchart LR
 3. **완료 — 앱 조작:** AI 앱의 명령을 앱이 받아 실행. 운동 진행, 기록, 종목, 루틴, 기구, 설정 전체
 4. **완료 — 기록과 알림:** 체성분, 컨디션, 사후 피드백, 종목 히스토리, 루틴 수정, 초안 상태, 묶음과 기구 지정, 종료 웹훅, AI 앱 자동 등록
 5. **진행 중 — 배포와 연결 확인:** 공개 HTTPS 주소를 정해 OCI에 배포하고 실제 AI 앱을 연결합니다. 피클·뮤즈·닷의 OAuth MCP 지원 여부는 아직 확인하지 못했습니다.
-6. **정리:** 연결이 확인되면 Vercel의 `/api/mcp`와 Supabase 어댑터·SQL을 제거합니다.
+6. **완료 — 정리:** OCI 서버로 대체된 Vercel의 `/api/mcp`와 Supabase 어댑터·SQL을 제거했습니다.

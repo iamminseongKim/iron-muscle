@@ -8,8 +8,7 @@ export default defineConfig({
   plugins: [react(), {
     name: 'compact-offline-assets',
     closeBundle() {
-      // Source models and screenshots remain in the repository, outside the shipped app.
-      rmSync(resolve('dist/screenshots'), { recursive: true, force: true })
+      // Source model data remains in the repository, outside the shipped app.
       rmSync(resolve('dist/anatomy/mesh_mapping.json'), { force: true })
     }
   }],

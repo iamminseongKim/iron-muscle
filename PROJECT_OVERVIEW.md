@@ -40,8 +40,6 @@ iron-muscle/
 ├── public/                     # 정적 웹 에셋 (favicon, 아이콘, 3D 해부학 GLB 모델 등)
 │   └── anatomy/                # BodyParts3D/Z-Anatomy CC BY-SA 3D 해부학 에셋 (anatomy.glb, skeleton.glb)
 ├── scripts/                    # 운동 DB 추출 및 데이터 가공 파이썬 스크립트
-│   ├── build_db.py             # free-exercise-db 기반 번역 및 한국어 매핑 스크립트
-│   └── add_more_machines.py    # 한국 헬스장 인기 머신 데이터 추가 스크립트
 ├── src/
 │   ├── components/
 │   │   ├── 3d/                 # Three.js 통합 3D 인체/근육 해부도
