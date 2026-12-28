@@ -1,5 +1,7 @@
 import { createBackup, type WorkoutBackup } from '../../utils/backup';
 import type { ImportedWorkout } from '../../utils/aiRoutineImport';
+import { WORKOUT_CANCELED, WORKOUT_FINISHED } from '../../utils/workoutEvents';
+import { workoutEvent, type WorkoutEvent } from './workoutEvents';
 
 const KEY = 'iron_server_sync_v1';
 export const SYNC_CHANGE = 'iron_server_sync_change';
@@ -30,6 +32,8 @@ export interface ServerLink {
   conflict?: ServerCopy;
   /** Draft decisions the server has not received yet. */
   resolved: { id: string; status: 'accepted' | 'dismissed' }[];
+  /** Finished and canceled workouts the server has not been told about yet. */
+  events?: WorkoutEvent[];
 }
 
 export class ServerError extends Error {
@@ -109,7 +113,7 @@ export async function signIn(address: string, username: string, password: string
   const same = previous?.address === address && previous.username === result.username ? previous : null;
   store({
     address, token: result.token, username: result.username, mcpUrl: result.mcpUrl, clients: result.clients,
-    revision: same?.revision ?? null, resolved: same?.resolved ?? [], syncedAt: same?.syncedAt,
+    revision: same?.revision ?? null, resolved: same?.resolved ?? [], events: same?.events, syncedAt: same?.syncedAt,
   });
   if (previous) void request(previous.address, 'logout', { method: 'POST', token: previous.token }).catch(() => {});
   void syncNow();
@@ -142,6 +146,22 @@ async function sendResolved(link: ServerLink) {
     const current = loadServerLink();
     if (current?.token === link.token) patch(link.token, { resolved: current.resolved.filter(entry => entry.id !== item.id) });
   }
+}
+
+/** Sent after the upload, so whoever is notified can already read the workout. */
+async function sendEvents() {
+  const link = loadServerLink();
+  if (!link?.events?.length || link.problem === 'signed_out') return;
+  try {
+    for (const event of link.events) {
+      try { await request(link.address, 'events', { method: 'POST', token: link.token, body: event }); } catch (error) {
+        // An older server has no webhooks, and an event it refuses will not be accepted later either.
+        if (!(error instanceof ServerError) || ![400, 404].includes(error.status)) throw error;
+      }
+      const current = loadServerLink();
+      if (current?.token === link.token) patch(link.token, { events: current.events?.filter(item => item.id !== event.id) });
+    }
+  } catch (error) { if (error instanceof ServerError && error.status === 401) reportServerProblem(link.token, error); }
 }
 
 async function upload(replaceServerCopy: boolean) {
@@ -180,6 +200,8 @@ export function syncNow(options: { replaceServerCopy?: boolean } = {}): Promise<
   running = (async () => {
     await upload(Boolean(options.replaceServerCopy));
     while (again) { again = false; await upload(false); }
+    await sendEvents();
+    while (again) { again = false; await upload(false); await sendEvents(); }
   })().finally(() => { running = null; });
   return running;
 }
@@ -248,6 +270,16 @@ export function startServerSync(): () => void {
     timer = setTimeout(() => void syncNow(), DEBOUNCE_MS);
   };
   const visible = () => { if (!document.hidden) schedule(); };
+  const ended = (event: Event) => {
+    const link = loadServerLink();
+    if (!link) return;
+    const { detail } = event as CustomEvent;
+    const next = event.type === WORKOUT_FINISHED ? workoutEvent('workout.finished', detail.session) : workoutEvent('workout.canceled', detail);
+    patch(link.token, { events: [...(link.events || []), next].slice(-20) });
+    void syncNow();
+  };
+  window.addEventListener(WORKOUT_FINISHED, ended);
+  window.addEventListener(WORKOUT_CANCELED, ended);
   LOCAL_CHANGES.forEach(name => window.addEventListener(name, schedule));
   window.addEventListener('online', schedule);
   document.addEventListener('visibilitychange', visible);
@@ -256,6 +288,8 @@ export function startServerSync(): () => void {
     clearTimeout(timer);
     LOCAL_CHANGES.forEach(name => window.removeEventListener(name, schedule));
     window.removeEventListener('online', schedule);
+    window.removeEventListener(WORKOUT_FINISHED, ended);
+    window.removeEventListener(WORKOUT_CANCELED, ended);
     document.removeEventListener('visibilitychange', visible);
   };
 }

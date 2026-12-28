@@ -54,6 +54,39 @@ create table if not exists commands (
   result text,
   created_at integer not null
 ) strict;
+create table if not exists records (
+  user_id text not null references users(id) on delete cascade,
+  kind text not null check (kind in ('body', 'condition', 'feedback')),
+  key text not null,
+  value text not null,
+  updated_at integer not null,
+  primary key (user_id, kind, key)
+) strict;
+create table if not exists webhooks (
+  id text primary key,
+  user_id text not null references users(id) on delete cascade,
+  client_id text not null,
+  url text not null,
+  secret text not null,
+  events text not null,
+  created_at integer not null,
+  last_at integer,
+  last_status integer,
+  last_error text
+) strict;
+create table if not exists deliveries (
+  event_id text not null,
+  webhook_id text not null references webhooks(id) on delete cascade,
+  payload text not null,
+  attempts integer not null,
+  next_at integer not null,
+  primary key (event_id, webhook_id)
+) strict;
+create table if not exists events (
+  id text primary key,
+  user_id text not null references users(id) on delete cascade,
+  created_at integer not null
+) strict;
 create index if not exists commands_by_user on commands (user_id, status, created_at);
 create index if not exists drafts_by_user on drafts (user_id, created_at desc);
 create table if not exists oidc (
@@ -70,8 +103,16 @@ create index if not exists oidc_by_grant on oidc (grant_id);
 create index if not exists oidc_by_account on oidc (account_id);
 `;
 
+/** Columns added after the first release. */
+const ADDED_COLUMNS = [
+  ['drafts', 'delivered_at', 'integer'],
+  ['drafts', 'resolved_at', 'integer'],
+  ['clients', 'dynamic', 'integer not null default 0'],
+];
+
 const DUPLICATE_WINDOW_MS = 5 * 60 * 1000;
 const MAX_PENDING_DRAFTS = 50;
+const MAX_RECORDS = 5000;
 
 export const sha256 = value => createHash('sha256').update(value).digest('hex');
 
@@ -90,6 +131,9 @@ export function openDatabase(path) {
   const db = new DatabaseSync(path);
   db.exec('pragma journal_mode = wal; pragma foreign_keys = on; pragma busy_timeout = 5000; pragma secure_delete = on;');
   db.exec(SCHEMA);
+  for (const [table, column, type] of ADDED_COLUMNS) {
+    if (!db.prepare(`select 1 from pragma_table_info('${table}') where name = ?`).get(column)) db.exec(`alter table ${table} add column ${column} ${type}`);
+  }
   return db;
 }
 
@@ -124,7 +168,7 @@ export function loadSecrets(db) {
 }
 
 /** McpStore bound to one user. Every statement filters by that user's id. */
-export function createUserStore(db, userId, { commands, clientId, source } = {}) {
+export function createUserStore(db, userId, { commands, webhooks, clientId, source } = {}) {
   const toDraft = row => ({
     id: row.id,
     createdAt: row.created_at,
@@ -162,6 +206,43 @@ export function createUserStore(db, userId, { commands, clientId, source } = {})
       runCommand: (action, args) => commands.run(userId, { clientId, source, action, args }),
       getCommand: async id => commands.get(userId, id),
       cancelCommand: async id => commands.cancel(userId, id),
+    } : {}),
+
+    async draftStatus(id) {
+      const iso = value => (value ? new Date(value).toISOString() : null);
+      return db.prepare(`select id, created_at, source, status, delivered_at, resolved_at, json_extract(workout, '$.title') as title
+        from drafts where user_id = ? and (? is null or id = ?) order by created_at desc limit 20`).all(userId, id ?? null, id ?? null)
+        .map(row => ({
+          draftId: row.id, title: row.title, source: row.source, createdAt: row.created_at,
+          status: row.status !== 'pending' ? row.status : row.delivered_at ? 'delivered' : 'queued',
+          deliveredAt: iso(row.delivered_at), resolvedAt: iso(row.resolved_at),
+        }));
+    },
+
+    records: {
+      async get(kind, key) {
+        const row = db.prepare('select value from records where user_id = ? and kind = ? and key = ?').get(userId, kind, key);
+        return row ? JSON.parse(row.value) : null;
+      },
+      async put(kind, key, value) {
+        const { total } = db.prepare('select count(*) as total from records where user_id = ? and kind = ? and key <> ?').get(userId, kind, key);
+        if (total >= MAX_RECORDS) throw new Error('Too many records are stored.');
+        db.prepare(`insert into records (user_id, kind, key, value, updated_at) values (?, ?, ?, ?, ?)
+          on conflict (user_id, kind, key) do update set value = excluded.value, updated_at = excluded.updated_at`)
+          .run(userId, kind, key, JSON.stringify(value), Date.now());
+      },
+      async list(kind, { from = '', to = '9999', limit }) {
+        return db.prepare('select value from records where user_id = ? and kind = ? and key >= ? and key <= ? order by key desc limit ?')
+          .all(userId, kind, from, to, limit).map(row => JSON.parse(row.value));
+      },
+    },
+
+    ...(webhooks ? {
+      webhooks: {
+        register: async (url, events) => webhooks.register(userId, clientId, url, events),
+        list: async () => webhooks.list(userId),
+        remove: async id => webhooks.remove(userId, id),
+      },
     } : {}),
 
     async listDrafts() {

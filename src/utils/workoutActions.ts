@@ -2,9 +2,10 @@ import { flushWorkoutExports } from '../services/health/healthService';
 import { enqueueWorkout, loadHealthPreferences } from '../services/health/healthStore';
 import type { WeightUnit, WorkoutSession } from '../types/workout';
 import { calculateAverageRPE } from './calculations';
+import { WORKOUT_FINISHED } from './workoutEvents';
 import { completeWorkoutSession, loadActiveSession, saveActiveSession } from './storage';
 
-export const WORKOUT_FINISHED = 'iron_workout_finished';
+export { WORKOUT_FINISHED };
 export const REST_TIMER_REQUEST = 'iron_rest_timer_request';
 export const APP_PREFERENCES_REQUEST = 'iron_app_preferences_request';
 

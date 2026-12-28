@@ -135,7 +135,7 @@ assert.equal(unknownMethod.error.code, -32601);
 
 // Discovery lists
 const tools = (await call('tools/list')).result.tools;
-assert.equal(tools.length, 9);
+assert.equal(tools.length, 11);
 const resources = (await call('resources/list')).result.resources;
 assert.equal(resources.length, 4);
 const prompts = (await call('prompts/list')).result.prompts;
@@ -244,3 +244,99 @@ const reviewPrompt = await call('prompts/get', { name: 'review_training_block', 
 assert.ok(reviewPrompt.result.messages[0].content.text.includes('14'));
 
 console.log('MCP core protocol, tools, resources, and prompts tests passed');
+
+// Routine detail and exercise history
+{
+  const backup = structuredClone(sampleBackup);
+  backup.routines = [{ id: 'r1', name: 'Push', exercises: [] }];
+  const work = (id, date, unit, sets, exerciseId = 'bench-press') => ({
+    id, title: id, date, startTime: `${date}T09:00:00.000Z`, durationSeconds: 60, completed: true, weightUnit: 'kg',
+    exercises: [{ id: `${id}-x`, exerciseId, equipmentType: 'barbell', weightUnit: unit, sets: sets.map(([weight, reps, rpe, setType = 'WORKING'], index) => ({ id: `${id}-${index}`, setNumber: index + 1, weight, reps, rpe, setType, completed: true, provenance: 'recorded' })) }],
+  });
+  backup.sessions = [
+    work('old', '2026-11-01', 'kg', [[90, 3, 10], [150, 5, null, 'WARMUP']]),
+    work('mid', '2026-11-08', 'lbs', [[198.416, 3, 10], [176.37, 8, 9]]),
+    work('new', '2026-11-15', 'kg', [[80, 10, 9]]),
+    work('assist', '2026-11-15', 'kg', [[-30, 8, 8], [-20, 6, 9]], 'assisted-pull-up'),
+  ];
+  const own = { ...context, store: { ...context.store, loadBackup: async () => structuredClone(backup) } };
+  const run = async (name, args = {}, target = own) => {
+    const response = await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, target);
+    return response.error ? response : { isError: response.result.isError, ...JSON.parse(response.result.content[0].text) };
+  };
+  assert.equal((await run('get_routine', { routineId: 'r1' })).routine.name, 'Push');
+  assert.equal((await run('get_routine', { routineId: 'nope' })).isError, true);
+  assert.match((await run('get_routine')).error, /routineId is required/);
+
+  const history = await run('get_exercise_history', { exerciseId: 'bench-press', limit: 2 });
+  assert.deepEqual(history.sessions.map(item => item.sessionId), ['new', 'mid']);
+  assert.equal(history.totalSessions, 3);
+  assert.deepEqual([history.personalRecords.heaviestSet.sessionId, history.personalRecords.heaviestSet.weightKg], ['old', 90], 'an equal later lift is not a new record, and warm-ups do not count');
+  assert.equal(history.personalRecords.bestEstimated1Rm.sessionId, 'new');
+  assert.deepEqual(history.estimated1RmTrend.points.map(item => item.date), ['2026-11-08', '2026-11-15']);
+  assert.deepEqual([history.sessions[1].exercises[0].sets[1].weight, history.sessions[1].exercises[0].sets[1].rpe], [176.37, 9]);
+  const assisted = await run('get_exercise_history', { exerciseId: 'assisted-pull-up' });
+  assert.equal(assisted.personalRecords.heaviestSet.weightKg, -20);
+  assert.equal(assisted.personalRecords.bestEstimated1Rm, null);
+  assert.equal((await run('get_exercise_history', { exerciseId: 'no-such' })).isError, true);
+
+  // Records exist only where the store can keep them
+  const names = async target => (await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, target)).result.tools.map(item => item.name);
+  assert.ok(!(await names(own)).some(name => /body_composition|webhook|draft_status|feedback/.test(name)));
+
+  const saved = new Map();
+  const at = (kind, key) => `${kind} ${key}`;
+  const full = { ...own, store: { ...own.store, records: {
+    get: async (kind, key) => structuredClone(saved.get(at(kind, key)) ?? null),
+    put: async (kind, key, value) => void saved.set(at(kind, key), structuredClone(value)),
+    list: async (kind, { from = '', to = '9999', limit }) => [...saved].filter(([name]) => name.startsWith(`${kind} `) && name.slice(kind.length + 1) >= from && name.slice(kind.length + 1) <= to).sort(([a], [b]) => b.localeCompare(a)).slice(0, limit).map(([, value]) => structuredClone(value)),
+  } } };
+  const go = (name, args) => run(name, args, full);
+
+  const inbody = { date: '2026-12-01', weightKg: 80, skeletalMuscleKg: 36.2, bodyFatKg: 16, bodyFatPercent: 20, segmentalMuscleKg: { leftArm: 3.4, trunk: 28 } };
+  const first = await go('save_body_composition', inbody);
+  assert.deepEqual([first.saved, first.warnings], [true, []]);
+  const again = await go('save_body_composition', { date: '2026-12-01', weightKg: 79 });
+  assert.equal(again.isError, true);
+  assert.equal(again.existing.weightKg, 80, 'the earlier record is shown and kept');
+  const replaced = await go('save_body_composition', { date: '2026-12-01', weightKg: 79, bodyFatKg: 16, bodyFatPercent: 30, overwrite: true });
+  assert.equal(replaced.replaced, true);
+  assert.equal(replaced.warnings.length, 1, 'numbers that disagree are reported');
+  assert.equal(replaced.record.skeletalMuscleKg, undefined);
+  for (const bad of [{ date: '2026-02-30', weightKg: 80 }, { date: '2999-01-01', weightKg: 80 }, { date: '2026-12-02' }, { date: '2026-12-02', weightKg: '80' }, { date: '2026-12-02', weightkg: 80 }, { date: '2026-12-02', segmentalFatKg: { arm: 1 } }]) {
+    assert.equal((await go('save_body_composition', bad)).isError, true, JSON.stringify(bad));
+  }
+  await go('save_body_composition', { date: '2026-12-08', weightKg: 78.5, skeletalMuscleKg: 36 });
+  await go('save_body_composition', { date: '2026-12-15', weightKg: 78.1, skeletalMuscleKg: 36.4 });
+  assert.deepEqual((await go('list_body_composition', { to: '2026-12-08' })).records.map(item => item.date), ['2026-12-08', '2026-12-01']);
+  const trend = await go('get_body_composition_trend', { count: 3 });
+  assert.deepEqual([trend.changes.weightKg.change, trend.changes.weightKg.changeSincePrevious, trend.changes.skeletalMuscleKg.change, trend.changes.bodyFatKg], [-0.9, -0.4, 0.4, null]);
+
+  const today = new Date().toISOString().slice(0, 10);
+  await go('save_daily_condition', { date: today, sleepHours: 6.5, fatigue: 7, jointPain: [{ area: 'left knee', intensity: 3 }] });
+  const condition = (await go('save_daily_condition', { date: today, headache: true, jointPain: [] })).condition;
+  assert.deepEqual([condition.sleepHours, condition.headache, condition.jointPain], [6.5, true, []]);
+  assert.equal((await go('save_daily_condition', { date: today, note: 'x', mode: 'replace' })).condition.sleepHours, undefined);
+  assert.equal((await go('save_daily_condition', { date: today })).isError, true);
+  assert.equal((await go('get_daily_condition', { days: 1 })).count, 1);
+  assert.equal((await go('get_daily_condition', { date: '2026-01-01' })).condition, null);
+
+  await go('save_session_feedback', { sessionId: 'new', note: 'good', exercises: [{ exerciseItemId: 'new-x', stimulus: 4, failureTypes: ['STRENGTH', 'BREATHING'] }] });
+  await go('save_session_feedback', { sessionId: 'new', conditionNote: 'slept badly', exercises: [{ exerciseItemId: 'new-x', note: 'wrist', pain: [{ area: 'wrist', intensity: 2 }] }] });
+  const { feedback } = await go('get_workout_detail', { sessionId: 'new' });
+  assert.deepEqual([feedback.note, feedback.conditionNote, feedback.exercises.length, feedback.exercises[0].stimulus, feedback.exercises[0].note], ['good', 'slept badly', 1, 4, 'wrist']);
+  assert.equal((await go('get_workout_detail', { sessionId: 'old' })).feedback, null);
+  const fresh = (await go('save_session_feedback', { sessionId: 'new', stimulus: 2, mode: 'replace' })).feedback;
+  assert.deepEqual([fresh.note, fresh.exercises, fresh.stimulus], [undefined, undefined, 2]);
+  assert.equal((await go('save_session_feedback', { sessionId: 'gone', note: 'x' })).isError, true);
+  assert.equal((await go('save_session_feedback', { sessionId: 'new', exercises: [{ exerciseItemId: 'old-x', note: 'x' }] })).isError, true);
+
+  // Reading and writing need different permissions, and every tool says which it does
+  const reader = { ...full, scopes: ['profile:read'] };
+  assert.equal((await run('list_body_composition', {}, reader)).count, 3);
+  assert.equal((await run('save_daily_condition', { date: today, note: 'x' }, reader)).error.code, -32003);
+  const { tools } = (await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, full)).result;
+  for (const item of tools) assert.ok(typeof item.annotations?.readOnlyHint === 'boolean' && item.inputSchema.type === 'object', item.name);
+}
+
+console.log('MCP record, routine, and exercise history tests passed');

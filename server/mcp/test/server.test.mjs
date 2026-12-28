@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,11 +9,12 @@ import { createLink, findUserByName, revokeAccess } from '../src/accounts.mjs';
 import { createApp } from '../src/app.mjs';
 import { openDatabase, saveBackup } from '../src/db.mjs';
 import { firstRun } from '../src/setup.mjs';
+import { createWebhooks, isPublicAddress } from '../src/webhooks.mjs';
 
 const REDIRECT = 'https://assistant.example/callback';
 const PASSWORD = 'correct horse battery';
 const ALL_SCOPES = 'workouts:read profile:read routines:write app:control offline_access';
-let directory, databasePath, db, server, issuer;
+let directory, databasePath, db, server, webhooks, issuer;
 
 const backupFor = name => JSON.stringify({
   format: 'iron-muscle-backup', version: 1, exportedAt: '2026-12-28T00:00:00.000Z', customExercises: [], activeSession: null, gymProfile: null, routines: [],
@@ -30,7 +31,7 @@ async function listen(port = 0) {
   const chosen = probe.address().port;
   await new Promise(resolve => probe.close(resolve));
   issuer = `http://127.0.0.1:${chosen}`;
-  ({ server } = createApp({ db, issuer, maxUsers: 2, answerMs: 1500 }));
+  ({ server, webhooks } = createApp({ db, issuer, maxUsers: 2, answerMs: 1500, webhookOptions: { allowPrivate: true, retryMs: [0, 0, 0] } }));
   await new Promise(resolve => server.listen(chosen, '127.0.0.1', resolve));
 }
 
@@ -54,6 +55,10 @@ function browser() {
   };
 }
 
+/** Each sign-in comes from its own address, so the login limits only apply where a test wants them. */
+let visitors = 0;
+const visitor = () => ({ 'x-real-ip': `192.0.2.${++visitors}` });
+
 const post = (path, form) => fetch(`${issuer}${path}`, { method: 'POST', body: new URLSearchParams(form) });
 
 async function startLogin(visit, overrides = {}) {
@@ -71,7 +76,7 @@ async function signIn(username, overrides) {
   const visit = browser();
   const { verifier, location } = await startLogin(visit, overrides);
   assert.match(location, /^\/interaction\//);
-  let step = await visit(`${location}/login`, { form: { username, password: PASSWORD } });
+  let step = await visit(`${location}/login`, { form: { username, password: PASSWORD }, headers: visitor() });
   assert.equal(step.status, 303);
   step = await visit(step.headers.get('location'));
   const consent = step.headers.get('location');
@@ -83,7 +88,7 @@ async function signIn(username, overrides) {
   assert.equal(`${callback.origin}${callback.pathname}`, REDIRECT);
   assert.equal(callback.searchParams.get('state'), 'xyz');
   const code = callback.searchParams.get('code');
-  const response = await post('/token', { grant_type: 'authorization_code', client_id: 'assistant', code, redirect_uri: REDIRECT, code_verifier: verifier });
+  const response = await post('/token', { grant_type: 'authorization_code', client_id: overrides?.client_id || 'assistant', code, redirect_uri: REDIRECT, code_verifier: verifier });
   const tokens = await response.json();
   assert.equal(response.status, 200, JSON.stringify(tokens));
   return { ...tokens, code };
@@ -237,13 +242,13 @@ test('connections survive a restart, and secrets are not stored in plain text', 
   for (const secret of [tokens.access_token, tokens.refresh_token, tokens.code, PASSWORD]) assert.ok(!stored.includes(secret));
 });
 
-const api = async (method, path, { token, body } = {}) => {
+const api = async (method, path, { token, body, headers } = {}) => {
   const response = await fetch(`${issuer}/api/${path}`, {
-    method, headers: token ? { authorization: `Bearer ${token}` } : {}, body: body && JSON.stringify(body),
+    method, headers: { ...headers, ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body && JSON.stringify(body),
   });
   return { status: response.status, ...(await response.json()) };
 };
-const appLogin = username => api('POST', 'login', { body: { username, password: PASSWORD } });
+const appLogin = username => api('POST', 'login', { body: { username, password: PASSWORD }, headers: visitor() });
 
 test('an app installation syncs only its own account', async () => {
   assert.equal((await api('GET', 'info')).api, 1);
@@ -383,4 +388,150 @@ test('oversized requests are rejected', async () => {
   const response = await fetch(`${issuer}/mcp`, { method: 'POST', body: 'x'.repeat(1024 * 1024 + 1) }).catch(error => error);
   assert.ok(response instanceof Error || response.status === 413);
   assert.equal((await fetch(`${issuer}/healthz`)).status, 200);
+});
+
+/** Receives webhooks. `answer` decides each status. */
+async function receiver(answer) {
+  const { createServer } = await import('node:http');
+  const received = [];
+  const target = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    received.push({ headers: req.headers, body: Buffer.concat(chunks).toString('utf8') });
+    res.writeHead(answer(received.length), { Location: '/elsewhere' }).end();
+  });
+  await new Promise(resolve => target.listen(0, '127.0.0.1', resolve));
+  return { received, url: `http://127.0.0.1:${target.address().port}/hook`, close: () => new Promise(resolve => { target.closeAllConnections(); target.close(resolve); }) };
+}
+const ended = (id, type = 'workout.finished') => ({ id, type, workout: { sessionId: 's1', title: 'Push', date: '2026-12-28', durationSeconds: 3600, completedSets: 12, totalVolumeKg: 4200, averageRpe: 8.1, notes: 'private' } });
+
+test('records belong to their owner and end with their data', async () => {
+  const [phone, alice, bob] = await Promise.all([appLogin('alice'), signIn('alice'), signIn('bob')]);
+  assert.equal((await tool(alice.access_token, 'save_body_composition', { date: '2026-12-01', weightKg: 80 })).saved, true);
+  await tool(alice.access_token, 'save_daily_condition', { date: '2026-12-01', fatigue: 4 });
+  assert.equal((await tool(alice.access_token, 'list_body_composition')).count, 1);
+  assert.equal((await tool(bob.access_token, 'list_body_composition')).count, 0);
+  assert.equal((await tool(bob.access_token, 'get_daily_condition', { date: '2026-12-01' })).condition, null);
+
+  await api('PUT', 'backup', { token: phone.token, body: { baseRevision: null, backup: JSON.parse(backupFor('fb')) } });
+  assert.equal((await tool(alice.access_token, 'save_session_feedback', { sessionId: 'session-fb', note: 'solid' })).saved, true);
+  assert.equal((await tool(alice.access_token, 'get_workout_detail', { sessionId: 'session-fb' })).feedback.note, 'solid');
+
+  await api('DELETE', 'data', { token: phone.token });
+  assert.equal(db.prepare('select count(*) as total from records').get().total, 0);
+});
+
+test('a draft can be followed until the app resolves it', async () => {
+  const [phone, ai, bob] = await Promise.all([appLogin('alice'), signIn('alice'), signIn('bob')]);
+  const { draftId } = await tool(ai.access_token, 'queue_workout_draft', { raw: JSON.stringify({ title: 'Follow me', exercises: [{ name: 'Lift', sets: 1, reps: 5 }] }) });
+  const status = async () => (await tool(ai.access_token, 'get_draft_status', { draftId })).status;
+  assert.equal(await status(), 'queued');
+  await api('GET', 'drafts', { token: phone.token });
+  assert.equal(await status(), 'delivered');
+  await api('POST', `drafts/${draftId}`, { token: phone.token, body: { status: 'accepted' } });
+  assert.equal(await status(), 'accepted');
+  assert.equal((await tool(ai.access_token, 'get_draft_status')).drafts[0].title, 'Follow me');
+  assert.equal((await tool(bob.access_token, 'get_draft_status', { draftId })).isError, true);
+});
+
+test('webhooks are signed, retried, and sent once', async () => {
+  const [phone, ai, bob] = await Promise.all([appLogin('alice'), signIn('alice'), signIn('bob')]);
+  const target = await receiver(count => (count === 1 ? 500 : count === 2 ? 302 : 204));
+  const until = async check => { for (let i = 0; i < 100 && !check(); i++) { await webhooks.flush(); await new Promise(resolve => setTimeout(resolve, 20)); } assert.ok(check()); };
+  try {
+    const hook = await tool(ai.access_token, 'register_webhook', { url: target.url, events: ['workout.finished'] });
+    assert.match(hook.secret, /^whsec_/);
+    assert.equal((await api('POST', 'events', { token: phone.token, body: ended('e1') })).ok, true);
+    await until(() => target.received.length === 3);
+    await api('POST', 'events', { token: phone.token, body: ended('e1') });
+    await api('POST', 'events', { token: phone.token, body: ended('e2', 'workout.canceled') });
+    await webhooks.flush();
+    assert.equal(target.received.length, 3, 'a repeated event and an event nobody asked for are not sent');
+
+    const { headers, body } = target.received[2];
+    assert.equal(headers['webhook-id'], 'e1');
+    const expected = createHmac('sha256', Buffer.from(hook.secret.slice(6), 'base64')).update(`e1.${headers['webhook-timestamp']}.${body}`).digest('base64');
+    assert.equal(headers['webhook-signature'], `v1,${expected}`);
+    const { type, data } = JSON.parse(body);
+    assert.deepEqual([type, data.sessionId, data.completedSets, data.totalVolumeKg, data.averageRpe, data.notes], ['workout.finished', 's1', 12, 4200, 8.1, undefined]);
+
+    const { webhooks: [listed] } = await tool(ai.access_token, 'list_webhooks');
+    assert.deepEqual([listed.lastDelivery.status, listed.lastDelivery.error, listed.secret], [204, null, undefined]);
+    assert.equal((await tool(bob.access_token, 'list_webhooks')).count, 0);
+    assert.equal((await tool(bob.access_token, 'delete_webhook', { webhookId: hook.webhookId })).isError, true);
+    assert.equal((await tool(ai.access_token, 'delete_webhook', { webhookId: hook.webhookId })).deleted, hook.webhookId);
+
+    await tool(ai.access_token, 'register_webhook', { url: target.url });
+    await api('DELETE', 'connections/assistant', { token: phone.token });
+    assert.equal(db.prepare('select count(*) as total from webhooks').get().total, 0, 'a disconnected AI app is no longer notified');
+    assert.equal((await api('POST', 'events', { token: phone.token, body: { id: 'x', type: 'other', workout: {} } })).status, 400);
+    assert.equal((await api('POST', 'events', { body: ended('e3') })).status, 401);
+  } finally { await target.close(); }
+});
+
+test('webhooks cannot reach private addresses', async () => {
+  for (const address of ['127.0.0.1', '10.1.2.3', '100.64.0.1', '169.254.169.254', '172.16.0.1', '192.168.0.1', '0.0.0.0', '224.0.0.1', '::1', '::ffff:10.0.0.1', '::ffff:7f00:1', 'fe80::1', 'fd00::1', '64:ff9b::a00:1', '2002:a00:1::', 'name']) assert.equal(isPublicAddress(address), false, address);
+  for (const address of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111']) assert.equal(isPublicAddress(address), true, address);
+  const strict = createWebhooks(db, { retryMs: [] });
+  const owner = findUserByName(db, 'alice').id;
+  for (const url of ['http://example.com/', 'https://127.0.0.1/', 'https://2130706433/', 'https://[::1]/', 'https://[::ffff:169.254.169.254]/', 'https://localhost/', 'https://db.internal/', 'https://example.com:8443/', 'https://user:pass@example.com/', 'file:///etc/passwd', 'nope']) {
+    assert.throws(() => strict.register(owner, 'assistant', url, ['workout.finished']), url);
+  }
+  // A public-looking name that resolves to this host is stopped when connecting.
+  const id = strict.register(owner, 'assistant', 'https://localtest.example/', ['workout.finished']).webhookId;
+  db.prepare("update webhooks set url = 'https://localhost/' where id = ?").run(id);
+  strict.publish(owner, { id: 'private', type: 'workout.finished', workout: {} });
+  await strict.flush();
+  assert.match(strict.list(owner)[0].lastDelivery.error, /not public/);
+  strict.remove(owner, id);
+  await strict.close();
+});
+
+test('AI apps can register themselves', async () => {
+  const metadata = await (await fetch(`${issuer}/.well-known/oauth-authorization-server`)).json();
+  assert.equal(metadata.registration_endpoint, `${issuer}/reg`);
+  const register = (body, address = '198.51.100.1') => fetch(metadata.registration_endpoint, { method: 'POST', headers: { 'content-type': 'application/json', 'x-real-ip': address }, body: JSON.stringify(body) });
+  const response = await register({ client_name: 'New\nApp', redirect_uris: [REDIRECT], token_endpoint_auth_method: 'none', scope: 'workouts:read whatever', logo_uri: 'https://x.example/a.png', jwks_uri: 'http://169.254.169.254/', contacts: ['a'] });
+  const client = await response.json();
+  assert.equal(response.status, 201, JSON.stringify(client));
+  assert.deepEqual([client.client_name, client.client_secret, client.jwks_uri, client.registration_access_token], ['New App', undefined, undefined, undefined]);
+  const tokens = await signIn('bob', { client_id: client.client_id });
+  assert.equal((await tool(tokens.access_token, 'list_workouts')).count, 1);
+  assert.ok(tokens.refresh_token);
+
+  const confidential = await (await register({ redirect_uris: [REDIRECT] })).json();
+  assert.ok(confidential.client_secret && confidential.token_endpoint_auth_method === 'client_secret_basic');
+  const local = await (await register({ redirect_uris: ['http://localhost:3000/callback'], token_endpoint_auth_method: 'none' })).json();
+  assert.equal((await startLogin(browser(), { client_id: local.client_id, redirect_uri: 'http://localhost:51234/callback' })).response.status, 303, 'a local app may use another port');
+  assert.equal((await register({ redirect_uris: ['cursor://app/callback'], token_endpoint_auth_method: 'none' })).status, 201);
+
+  for (const redirect_uris of [undefined, [], ['http://evil.example/cb'], ['javascript:alert(1)'], ['not a url'], ['https://ok.example/#x']]) assert.equal((await register({ redirect_uris })).status, 400, String(redirect_uris));
+  assert.equal((await register({ redirect_uris: [REDIRECT], token_endpoint_auth_method: 'private_key_jwt' })).status, 400);
+
+  // Self-registered apps are not offered to everyone, and unused ones are removed when stale.
+  const phone = await appLogin('bob');
+  const status = await api('GET', 'status', { token: phone.token });
+  assert.ok(status.clients.some(item => item.id === 'assistant') && !status.clients.some(item => item.id === client.client_id));
+  assert.ok(status.connections.some(item => item.name === 'New App'));
+  db.prepare('update clients set created_at = 0 where dynamic = 1').run();
+  await register({ redirect_uris: [REDIRECT] });
+  const left = db.prepare('select id from clients where dynamic = 1').all().map(row => row.id);
+  assert.ok(left.length === 2 && left.includes(client.client_id));
+  for (let i = 0; i < 20; i++) await register({}, '198.51.100.2');
+  assert.equal((await register({ redirect_uris: [REDIRECT] }, '198.51.100.2')).status, 429);
+});
+
+test('a database from the first release is upgraded in place', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const path = join(directory, 'old.sqlite');
+  const old = new DatabaseSync(path);
+  old.exec(`create table clients (id text primary key, metadata text not null, created_at integer not null) strict;
+    create table drafts (id text primary key, user_id text not null, created_at text not null, source text not null, status text not null, payload_hash text not null, workout text not null) strict;
+    insert into clients values ('kept', '{}', 1);`);
+  old.close();
+  openDatabase(path).close();
+  const upgraded = openDatabase(path);
+  assert.deepEqual({ ...upgraded.prepare('select id, dynamic from clients').get() }, { id: 'kept', dynamic: 0 });
+  assert.equal(upgraded.prepare('select delivered_at from drafts').get(), undefined);
+  upgraded.close();
 });

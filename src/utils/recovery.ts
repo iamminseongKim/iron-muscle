@@ -1,5 +1,7 @@
 import { WorkoutExercise, WorkoutSession, WorkoutSet } from '../types/workout';
 
+import { WORKOUT_CANCELED } from './workoutEvents';
+
 export const RECOVERY_CHANGE = 'iron_recovery_change';
 const trashKey = 'iron_recovery_v1';
 const activeKey = 'iron_active_session_v1';
@@ -45,6 +47,7 @@ function commit(changes: Record<string, unknown>, sourceChanged = true) {
 function entry(session: WorkoutSession, location: RecoveryItem['location'], kind: RecoveryItem['kind'] = 'session', exerciseId?: string, setId?: string): RecoveryItem {
   return { id: crypto.randomUUID(), deletedAt: Date.now(), kind, location, session, exerciseId, setId };
 }
+const canceled = (session: WorkoutSession) => window.dispatchEvent(new CustomEvent<WorkoutSession>(WORKOUT_CANCELED, { detail: session }));
 export function removeSession(id: string, location: RecoveryItem['location']) {
   const active = read<WorkoutSession | null>(activeKey, null);
   const history = read<WorkoutSession[]>(historyKey, []);
@@ -52,12 +55,14 @@ export function removeSession(id: string, location: RecoveryItem['location']) {
   if (!session || session.id !== id) return;
   commit({ [trashKey]: [entry(session, location), ...loadRecovery()],
     [location === 'active' ? activeKey : historyKey]: location === 'active' ? null : history.filter(s => s.id !== id) });
+  if (location === 'active') canceled(session);
 }
 export function removeAllSessions() {
   const active = read<WorkoutSession | null>(activeKey, null);
   const history = read<WorkoutSession[]>(historyKey, []);
   commit({ [trashKey]: [...history.map(s => entry(s, 'history')), ...(active ? [entry(active, 'active')] : []), ...loadRecovery()],
     [historyKey]: [], [activeKey]: null });
+  if (active) canceled(active);
 }
 export function saveWithRecovery(updated: WorkoutSession, location: RecoveryItem['location']) {
   const history = read<WorkoutSession[]>(historyKey, []);

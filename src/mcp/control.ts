@@ -1,15 +1,10 @@
+import { flag, list, number, oneOf, string } from './schema';
 import type { McpToolDefinition } from './types';
 
 /**
  * Tools that act on the live app. The server relays each call to the phone, which holds the original data,
  * and returns what the phone answered. They exist only when the store can reach an app.
  */
-const string = (description: string) => ({ type: 'string', description });
-const number = (description: string, minimum?: number, maximum?: number) => ({ type: 'number', description, ...(minimum === undefined ? {} : { minimum }), ...(maximum === undefined ? {} : { maximum }) });
-const flag = (description: string) => ({ type: 'boolean', description });
-const list = (items: unknown, description: string) => ({ type: 'array', items, description });
-const oneOf = (values: readonly string[], description: string) => ({ type: 'string', enum: values, description });
-
 const EQUIPMENT = ['smith', 'barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'other'];
 const LOAD = ['plate-loaded', 'pin-loaded', 'barbell', 'dumbbell', 'cable', 'bodyweight', 'other'];
 const CATEGORY = ['chest', 'back', 'legs', 'shoulders', 'arms', 'core', 'fullbody'];
@@ -72,7 +67,7 @@ export const CONTROL_TOOLS: McpToolDefinition[] = [
   tool('change', 'pause_workout', 'Pause the workout clock. The app shows its lock screen until the workout resumes.'),
   tool('change', 'resume_workout', 'Resume a paused workout.'),
   tool('change', 'start_set', 'Mark a set as started. It must be the next incomplete set of its exercise.', { setId }, ['setId']),
-  tool('change', 'complete_set', 'Mark a set as completed, optionally recording what was performed, and start the rest timer. In a group the timer starts after the last exercise of the round; before that the result has nextInRound.', { setId, ...setFields, startRestTimer: flag('Default true.') }, ['setId']),
+  tool('change', 'complete_set', 'Mark a set as completed, optionally recording what was performed, and start the rest timer. In a group the timer starts after the last exercise of the round; before that the result has nextInRound. During a workout ask for RPE and tempo at most; the rest can wait for save_session_feedback.', { setId, ...setFields, startRestTimer: flag('Default true.') }, ['setId']),
   tool('change', 'undo_set', 'Return a started or completed set to not started.', { setId }, ['setId']),
   tool('change', 'replace_exercise', 'Replace the remaining sets of an exercise in the current workout with another exercise. Completed sets stay with the original.', {
     exerciseItemId, exerciseId: string('Catalog exercise id.'), equipmentType: oneOf(EQUIPMENT, 'Equipment.'), loadType: oneOf(LOAD, 'Load type.'), weightUnit: oneOf(['kg', 'lbs'], 'Unit.'), reason: string('Reason.'),
@@ -112,6 +107,17 @@ export const CONTROL_TOOLS: McpToolDefinition[] = [
   }),
   tool('delete', 'delete_custom_exercise', 'Delete a custom exercise from the catalog. Past workouts keep its name. This cannot be undone.', { exerciseId: string('Custom exercise id.') }, ['exerciseId']),
   tool('change', 'save_routine', 'Save a reusable routine from a plan or an existing workout. Give routineId to overwrite one.', { name: string('Routine name.'), plan, workoutId: string('Workout to copy.'), routineId: string('Routine to overwrite.') }, ['name']),
+  tool('change', 'update_routine', 'Change a saved routine and keep its id. Read it with get_routine first: exercises replaces the whole list, so send every exercise that should remain.', {
+    routineId: string('Routine id from list_routines.'), name: string('New name.'),
+    exercises: list({ type: 'object', properties: {
+      exerciseId: string('Catalog exercise id.'), name: string('Default: the catalog name.'), equipment: oneOf(EQUIPMENT, 'Default: from the catalog.'), mode: oneOf(['bilateral', 'unilateral', 'alternating'], 'Default bilateral.'), weightUnit: oneOf(['kg', 'lbs'], 'Unit of plannedWeight.'),
+      group: { type: 'integer', minimum: 0, maximum: 49, description: 'Same number for exercises done as one group.' }, groupType: oneOf(['superset', 'compound', 'giant'], 'Required with group.'),
+      sets: list({ type: 'object', properties: {
+        reps: { type: 'integer', minimum: 0, maximum: 1000 }, rest: { type: 'integer', minimum: 0, maximum: 3600, description: 'Seconds. Default 90.' }, side: oneOf(['left', 'right', 'both'], 'Default both.'), plannedWeight: number('Planned weight.', -2000, 2000), plannedReps: { type: 'integer', minimum: 0, maximum: 1000 },
+        targetRpe: number('6-10 in 0.5 steps.', 6, 10), targetRir: number('Reps in reserve.', 0, 10), plannedRepRange: { type: 'object', properties: { min: { type: 'integer' }, max: { type: 'integer' } }, required: ['min', 'max'] }, plannedTempo: tempo, plannedSetType: setFields.setType, plannedNotes: string('Cue.'),
+      }, required: ['reps'] }, '1-50 sets.'),
+    }, required: ['exerciseId', 'sets'] }, 'The full new list, in the format of get_routine.'),
+  }, ['routineId']),
   tool('delete', 'delete_routine', 'Delete a saved routine. This cannot be undone.', { routineId: string('Routine id.') }, ['routineId']),
   tool('change', 'save_gym', 'Add a gym (up to 3), or update one when gymId is given.', { gymId: string('Gym to update.'), name: string('Gym name.'), includeFreeWeights: flag('Has barbells and dumbbells.'), activate: flag('Use this gym now.') }),
   tool('delete', 'delete_gym', 'Delete a gym and its equipment. This cannot be undone. The last gym cannot be deleted.', { gymId: string('Gym id.') }, ['gymId']),

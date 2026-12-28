@@ -56,9 +56,9 @@ switch (command) {
     break;
   }
   case 'clients':
-    for (const row of db.prepare('select metadata from clients order by created_at').all()) {
+    for (const row of db.prepare('select metadata, dynamic from clients order by created_at').all()) {
       const { client_id, client_name, redirect_uris, token_endpoint_auth_method } = JSON.parse(row.metadata);
-      console.log({ client_id, client_name, redirect_uris, token_endpoint_auth_method });
+      console.log({ client_id, client_name, redirect_uris, token_endpoint_auth_method, self_registered: Boolean(row.dynamic) });
     }
     break;
   case 'add-client': {
@@ -77,6 +77,7 @@ switch (command) {
   case 'remove-client': {
     if (!db.prepare('delete from clients where id = ?').run(args[0] || '').changes) fail('Unknown client');
     db.prepare("delete from oidc where json_extract(payload, '$.clientId') = ?").run(args[0]);
+    db.prepare('delete from webhooks where client_id = ?').run(args[0]);
     console.log('Removed');
     break;
   }

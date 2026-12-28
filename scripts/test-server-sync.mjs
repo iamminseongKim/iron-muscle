@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
 import { build } from 'esbuild';
 
+globalThis.crypto ??= webcrypto;
 const data = new Map();
 globalThis.localStorage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, String(value)), removeItem: key => data.delete(key) };
 globalThis.window = new EventTarget();
@@ -149,6 +151,35 @@ await sync.unlinkServer();
 open(); server.gate = null;
 await late;
 assert.equal(sync.loadServerLink(), null);
+
+// The end of a workout is reported after the upload, survives being offline, and is reported once
+server.copy = null;
+await sync.signIn('https://demo.example', 'alice', 'right password');
+await sync.syncNow();
+{
+  const stop = sync.startServerSync();
+  const events = () => server.requests.filter(item => item.name === 'POST events').map(item => item.body);
+  const done = session('done', { exercises: [{ id: 'x', exerciseId: 'bench-press', equipmentType: 'barbell', weightUnit: 'kg', sets: [{ id: 's', setNumber: 1, weight: 50, reps: 10, completed: true, rpe: 8, provenance: 'recorded' }] }] });
+  setSessions(session('one'), done);
+  server.requests.length = 0;
+  window.dispatchEvent(new CustomEvent('iron_workout_finished', { detail: { session: done } }));
+  await sync.syncNow();
+  assert.deepEqual(server.requests.map(item => item.name), ['PUT backup', 'POST events']);
+  assert.equal(events()[0].type, 'workout.finished');
+  assert.deepEqual(events()[0].workout, { sessionId: 'done', title: 'done', date: '2026-12-20', durationSeconds: 60, completedSets: 1, totalVolumeKg: 500, averageRpe: 8 });
+
+  server.online = false;
+  window.dispatchEvent(new CustomEvent('iron_workout_canceled', { detail: session('stopped') }));
+  await sync.syncNow();
+  assert.equal(sync.loadServerLink().events.length, 1);
+  server.online = true;
+  server.requests.length = 0;
+  await sync.syncNow();
+  await sync.syncNow();
+  assert.deepEqual(events().map(item => [item.type, item.workout.sessionId]), [['workout.canceled', 'stopped']]);
+  assert.deepEqual(sync.loadServerLink().events, []);
+  stop();
+}
 
 // Deleting server data keeps the link when it fails
 await sync.signIn('https://demo.example', 'alice', 'right password');

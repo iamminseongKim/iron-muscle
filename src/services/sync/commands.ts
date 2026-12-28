@@ -13,7 +13,7 @@ import { resolveRecordedExercise } from '../../utils/exerciseResolver';
 import { addGym, loadGymState, removeGym, saveGymState, sharedEquipmentKey, withGymConfigs, type GymMachineConfig } from '../../utils/gymStorage';
 import { changeExerciseUnit } from '../../utils/gymWorkout';
 import { loadRecovery, purgeRecoveryItems, removeAllSessions, removeSession, restoreRecoveryItems, saveReplacementWithRecovery, saveWithRecovery } from '../../utils/recovery';
-import { deleteRoutine, loadRoutines, recipeFromSession, saveRoutine, sessionFromRoutine } from '../../utils/routines';
+import { deleteRoutine, loadRoutines, parseRoutine, recipeFromSession, saveRoutine, sessionFromRoutine, type Routine } from '../../utils/routines';
 import { mergeDaySessions } from '../../utils/sessionMerge';
 import { deleteCustomExercise, loadActiveSession, loadCustomExercises, loadSavedSessions, saveCustomExercise, saveSessions } from '../../utils/storage';
 import { APP_PREFERENCES_REQUEST, finishActiveWorkout, REST_TIMER_REQUEST, setWorkoutPaused, startSession, type AppPreferences, type RestTimerRequest } from '../../utils/workoutActions';
@@ -431,6 +431,20 @@ const COMMANDS: Record<string, Command> = {
     if (has(args, 'routineId')) recipe.id = (loadRoutines().find(item => item.id === args.routineId) || fail('Routine not found.')).id;
     saveRoutine(recipe);
     return { routine: recipe };
+  } },
+  update_routine: { label: '루틴 변경', run(args) {
+    const existing = loadRoutines().find(item => item.id === text(args, 'routineId')) || fail('Routine not found.');
+    if (!has(args, 'name') && !has(args, 'exercises')) fail('Give name or exercises.');
+    const exercises = !has(args, 'exercises') ? existing.exercises : !Array.isArray(args.exercises) || !args.exercises.length || !args.exercises.every(isRecord) ? fail('exercises must be a non-empty list of objects') :
+      args.exercises.map(row => {
+        const item = catalogExercise(text(row, 'exerciseId'));
+        if (!Array.isArray(row.sets) || !row.sets.length || !row.sets.every(isRecord)) return fail(`sets of ${item.id} must be a non-empty list of objects`);
+        return { name: item.name, equipment: item.equipment, mode: 'bilateral', ...row, sets: row.sets.map(set => ({ rest: 90, side: 'both', ...set })) };
+      });
+    let routine: Routine;
+    try { routine = parseRoutine(JSON.stringify({ ...existing, name: has(args, 'name') ? text(args, 'name') : existing.name, exercises })); } catch { return fail('Some values are missing or out of range. Nothing was changed.'); }
+    saveRoutine(routine);
+    return { routine };
   } },
   delete_routine: { label: '루틴 변경', run(args) {
     const id = text(args, 'routineId');

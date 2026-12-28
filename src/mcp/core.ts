@@ -11,6 +11,10 @@ import {
 import { calculate1RM, KG_TO_LBS } from '../utils/calculations';
 import { matchesExerciseSearch } from '../utils/exerciseSearch';
 import { CONTROL_STATUS_TOOLS, CONTROL_TOOLS } from './control';
+import { exerciseHistory } from './history';
+import { callRecordTool, RECORD_TOOLS } from './records';
+import { integer, object, problemWith, string } from './schema';
+import { WEBHOOK_EVENTS, WEBHOOK_TOOLS } from './webhookTools';
 import {
   MCP_PROTOCOL_VERSION,
   type AppCommand,
@@ -63,7 +67,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: 'get_workout_detail',
-    description: 'Get full details and adaptive summary for a single workout session by id.',
+    description: 'Get full details, adaptive summary, and saved feedback (save_session_feedback) for a single workout session by id.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: 'object',
@@ -117,6 +121,18 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     },
   },
   {
+    name: 'get_routine',
+    description: 'Return one saved routine with its exercises and planned sets.',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: object({ routineId: string('Routine id from list_routines.', 200) }, ['routineId']),
+  },
+  {
+    name: 'get_exercise_history',
+    description: 'Return the sets (weight, reps, RPE) of one exercise over recent finished workouts, its personal records over all workouts, and the estimated 1RM trend. Get the id from search_exercises.',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: object({ exerciseId: string('Catalog exercise id.', 200), limit: integer('Most recent workouts to return.', 1, 50, 10), locale: { type: 'string', enum: Object.keys(languages) } }, ['exerciseId']),
+  },
+  {
     name: 'get_workout_import_guide',
     description: 'Return the workout format (fields, allowed values, limits, muscle IDs, JSON example) accepted by queue_workout_draft. Call this before composing a draft.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -139,6 +155,13 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     },
   },
 ];
+
+export const DRAFT_STATUS_TOOL: McpToolDefinition = {
+  name: 'get_draft_status',
+  description: 'Check what happened to a draft from queue_workout_draft: queued (the app has not fetched it), delivered (waiting in the app), accepted, or dismissed. Without draftId it returns the latest drafts.',
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  inputSchema: object({ draftId: string('draftId from queue_workout_draft.', 100) }),
+};
 
 export const MCP_RESOURCES: McpResourceDefinition[] = [
   {
@@ -196,11 +219,19 @@ const TOOL_SCOPES: Record<string, McpScope | null> = {
   get_active_workout: 'workouts:read',
   get_gym_profile: 'profile:read',
   list_routines: 'profile:read',
+  get_routine: 'profile:read',
+  get_exercise_history: 'workouts:read',
   get_workout_import_guide: null,
   queue_workout_draft: 'routines:write',
+  get_draft_status: 'routines:write',
+  ...Object.fromEntries(RECORD_TOOLS.map(tool => [tool.name, tool.annotations?.readOnlyHint ? 'profile:read' as const : 'app:control' as const])),
+  ...Object.fromEntries(WEBHOOK_TOOLS.map(tool => [tool.name, 'app:control' as const])),
   ...Object.fromEntries([...CONTROL_TOOLS, ...CONTROL_STATUS_TOOLS].map(tool => [tool.name, 'app:control' as const])),
 };
 const CONTROL_NAMES = new Set(CONTROL_TOOLS.map(tool => tool.name));
+const RECORD_NAMES = new Set(RECORD_TOOLS.map(tool => tool.name));
+/** Tools whose arguments are checked against their schema here. The app checks its own commands. */
+const CHECKED = new Map([...MCP_TOOLS.filter(tool => tool.inputSchema.additionalProperties === false), DRAFT_STATUS_TOOL, ...RECORD_TOOLS, ...WEBHOOK_TOOLS].map(tool => [tool.name, tool.inputSchema]));
 
 const RESOURCE_SCOPES: Record<string, McpScope | null> = {
   'iron://workouts/recent': 'workouts:read',
@@ -214,7 +245,14 @@ function hasScope(context: McpContext, scope: McpScope | null | undefined): bool
 }
 
 function visibleTools(context: McpContext): McpToolDefinition[] {
-  const tools = context.store.runCommand ? [...MCP_TOOLS, ...CONTROL_TOOLS, ...CONTROL_STATUS_TOOLS] : MCP_TOOLS;
+  const { store } = context;
+  const tools = [
+    ...MCP_TOOLS,
+    ...(store.draftStatus ? [DRAFT_STATUS_TOOL] : []),
+    ...(store.records ? RECORD_TOOLS : []),
+    ...(store.webhooks ? WEBHOOK_TOOLS : []),
+    ...(store.runCommand ? [...CONTROL_TOOLS, ...CONTROL_STATUS_TOOLS] : []),
+  ];
   return tools.filter(tool => hasScope(context, TOOL_SCOPES[tool.name]));
 }
 
@@ -308,6 +346,29 @@ async function callTool(name: string, args: Record<string, unknown>, context: Mc
     if (name === 'cancel_command' && store.cancelCommand) return commandResult(await store.cancelCommand(id));
   }
   if (name === 'get_workout_import_guide') return textResult(workoutImportGuide());
+  const schema = CHECKED.get(name);
+  const problem = schema && problemWith(args, schema);
+  if (problem) return textResult({ error: problem }, true);
+  if (store.records && RECORD_NAMES.has(name)) {
+    try { return textResult(await callRecordTool(name, args, store.records, () => store.loadBackup())); } catch (error) {
+      const { toolError } = error as { toolError?: object };
+      if (!toolError) throw error;
+      return textResult(toolError, true);
+    }
+  }
+  if (name === 'get_draft_status' && store.draftStatus) {
+    const drafts = await store.draftStatus(args.draftId as string | undefined);
+    if (args.draftId === undefined) return textResult({ count: drafts.length, drafts });
+    return drafts.length ? textResult(drafts[0]) : textResult({ error: `Draft not found: ${args.draftId}` }, true);
+  }
+  if (store.webhooks) {
+    if (name === 'register_webhook') {
+      const events = args.events as string[] | undefined;
+      try { return textResult(await store.webhooks.register(args.url as string, events?.length ? [...new Set(events)] : [...WEBHOOK_EVENTS])); } catch (error) { return textResult({ error: (error as Error).message }, true); }
+    }
+    if (name === 'list_webhooks') { const webhooks = await store.webhooks.list(); return textResult({ count: webhooks.length, webhooks }); }
+    if (name === 'delete_webhook') return await store.webhooks.remove(args.webhookId as string) ? textResult({ deleted: args.webhookId }) : textResult({ error: 'Webhook not found' }, true);
+  }
 
   const defaultLocale = context.defaultLocale || 'ko';
   const backup = await context.store.loadBackup();
@@ -398,6 +459,7 @@ async function callTool(name: string, args: Record<string, unknown>, context: Mc
           displayName: localizedExerciseName(catalog, exercise.exerciseId, exercise.exerciseName, locale),
         })),
         summary: summarizeAdaptiveSession(session),
+        ...(store.records ? { feedback: await store.records.get('feedback', session.id) } : {}),
       });
     }
 
@@ -512,6 +574,18 @@ async function callTool(name: string, args: Record<string, unknown>, context: Mc
       return textResult({ count: backup.routines?.length || 0, routines: backup.routines || [] });
     }
 
+    case 'get_routine': {
+      const routine = backup.routines?.find(item => item.id === args.routineId);
+      return routine ? textResult({ dataAsOf: dataAsOf(backup.exportedAt), routine }) : textResult({ error: `Routine not found: ${args.routineId}` }, true);
+    }
+
+    case 'get_exercise_history': {
+      const exerciseId = args.exerciseId as string;
+      const history = exerciseHistory(sortSessionsDesc(backup.sessions.filter(session => session.completed)), exerciseId, clampInt(args.limit, 10, 1, 50));
+      if (!history.totalSessions && !catalog.some(item => item.id === exerciseId)) return textResult({ error: `Unknown exerciseId: ${exerciseId}. Use search_exercises.` }, true);
+      return textResult({ dataAsOf: dataAsOf(backup.exportedAt), exerciseId, displayName: localizedExerciseName(catalog, exerciseId, undefined, resolveLocale(args.locale, defaultLocale)), ...history });
+    }
+
     case 'queue_workout_draft': {
       const raw = typeof args.raw === 'string' ? args.raw : '';
       const source = typeof args.source === 'string' && args.source.trim() ? args.source.trim() : 'mcp';
@@ -621,7 +695,7 @@ function getPrompt(name: string, args: Record<string, unknown>, context: McpCont
               type: 'text',
               text: [
                 `Respond in locale "${locale}".`,
-                `Analyze the last ${days} days of completed workouts using \`list_workouts\`, \`get_progress_summary\`, and \`iron://workouts/recent\`.`,
+                `Analyze the last ${days} days of completed workouts using \`list_workouts\`, \`get_progress_summary\`, and \`iron://workouts/recent\`. If available, also read \`get_daily_condition\` and \`get_body_composition_trend\`.`,
                 `Summarize total volume, muscle group distribution, RPE trends, potential fatigue signals, and practical recommendations for the next session.`,
               ].join('\n'),
             },

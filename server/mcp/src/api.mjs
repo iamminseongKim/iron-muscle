@@ -1,5 +1,6 @@
 import { authenticate, createDevice, findDevice } from './accounts.mjs';
 import { saveBackup, transaction } from './db.mjs';
+import { EVENTS } from './webhooks.mjs';
 
 export const API_VERSION = 1;
 const LOGIN_LIMIT = 8 * 1024;
@@ -14,8 +15,18 @@ const CORS = {
   'Access-Control-Max-Age': '86400',
 };
 
+/** Only these fields leave the server through a webhook. */
+function workoutEvent({ id, type, workout }) {
+  const text = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max;
+  const amount = value => Number.isFinite(value) && value >= 0;
+  if (!text(id, 100) || !EVENTS.includes(type) || !workout || typeof workout !== 'object') return null;
+  const { sessionId, title, date, durationSeconds, completedSets, totalVolumeKg, averageRpe } = workout;
+  if (!text(sessionId, 200) || !text(title, 500) || !text(date, 10) || ![durationSeconds, completedSets, totalVolumeKg].every(amount) || !(averageRpe === null || amount(averageRpe))) return null;
+  return { id, type, workout: { sessionId, title, date, durationSeconds, completedSets, totalVolumeKg, averageRpe } };
+}
+
 /** API used by the Iron Muscle app. AI tokens are not accepted here, and device tokens are not accepted by /mcp. */
-export function createApi({ db, commands, mcpUrl, serverVersion, readBody, sendJson, mayAttemptLogin }) {
+export function createApi({ db, commands, webhooks, mcpUrl, serverVersion, readBody, sendJson, mayAttemptLogin }) {
   const summary = row => row && {
     revision: row.revision,
     updatedAt: new Date(row.updated_at).toISOString(),
@@ -30,7 +41,7 @@ export function createApi({ db, commands, mcpUrl, serverVersion, readBody, sendJ
       username: user.username,
       mcpUrl,
       backup: backupOf(user.id) ?? null,
-      clients: db.prepare("select id, json_extract(metadata, '$.client_name') as name from clients order by created_at").all(),
+      clients: db.prepare("select id, json_extract(metadata, '$.client_name') as name from clients where dynamic = 0 order by created_at").all(),
       connections: db.prepare(`select clients.id, json_extract(clients.metadata, '$.client_name') as name,
         max(json_extract(oidc.payload, '$.iat')) as connected
         from oidc join clients on clients.id = json_extract(oidc.payload, '$.clientId')
@@ -92,6 +103,7 @@ export function createApi({ db, commands, mcpUrl, serverVersion, readBody, sendJ
       }
 
       case 'GET drafts':
+        db.prepare("update drafts set delivered_at = ? where user_id = ? and status = 'pending' and delivered_at is null").run(Date.now(), user.id);
         return reply(200, {
           drafts: db.prepare("select id, created_at, source, workout from drafts where user_id = ? and status = 'pending' order by created_at desc")
             .all(user.id).map(row => ({ id: row.id, createdAt: row.created_at, source: row.source, workout: JSON.parse(row.workout) })),
@@ -101,7 +113,7 @@ export function createApi({ db, commands, mcpUrl, serverVersion, readBody, sendJ
         const { status: next } = await json(LOGIN_LIMIT);
         if (next !== 'accepted' && next !== 'dismissed') return fail(400, 'invalid_status');
         // Repeating a request is harmless: a draft that is already resolved keeps its first result.
-        db.prepare("update drafts set status = ? where id = ? and user_id = ? and status = 'pending'").run(next, id, user.id);
+        db.prepare("update drafts set status = ?, resolved_at = ? where id = ? and user_id = ? and status = 'pending'").run(next, Date.now(), id, user.id);
         return reply(200, { ok: true });
       }
 
@@ -114,7 +126,15 @@ export function createApi({ db, commands, mcpUrl, serverVersion, readBody, sendJ
         commands.answer(user.id, id, await json(ANSWER_LIMIT));
         return reply(200, { ok: true });
 
+      case 'POST events': {
+        const event = workoutEvent(await json(LOGIN_LIMIT));
+        if (!event) return fail(400, 'invalid_event');
+        webhooks.publish(user.id, event);
+        return reply(200, { ok: true });
+      }
+
       case 'DELETE connections/:id':
+        db.prepare('delete from webhooks where user_id = ? and client_id = ?').run(user.id, id);
         commands.cancelFrom(user.id, id);
         db.prepare("delete from oidc where account_id = ? and json_extract(payload, '$.clientId') = ?").run(user.id, id);
         return reply(200, status(user));
@@ -124,6 +144,9 @@ export function createApi({ db, commands, mcpUrl, serverVersion, readBody, sendJ
           db.prepare('delete from backups where user_id = ?').run(user.id);
           db.prepare('delete from drafts where user_id = ?').run(user.id);
           db.prepare('delete from commands where user_id = ?').run(user.id);
+          db.prepare('delete from records where user_id = ?').run(user.id);
+          db.prepare('delete from webhooks where user_id = ?').run(user.id);
+          db.prepare('delete from events where user_id = ?').run(user.id);
           db.prepare('delete from devices where user_id = ?').run(user.id);
           db.prepare('delete from oidc where account_id = ?').run(user.id);
         });

@@ -26,20 +26,71 @@ npm start    # http://localhost:8787/mcp
 
 ## 도구
 
-조회와 초안 도구는 서버에 있는 사본을 사용하고, 앱 조작 도구는 연결된 앱이 실행합니다. 앱이 닫혀 있으면 명령은 2시간 동안 대기합니다.
+조회와 초안 도구는 서버에 있는 사본을 사용합니다. 체성분·컨디션·피드백과 웹훅은 서버가 직접 저장하므로 폰이 꺼져 있어도 됩니다. 나머지 앱 조작 도구는 연결된 앱이 실행하고, 앱이 닫혀 있으면 명령은 2시간 동안 대기합니다. 읽기 도구는 `readOnlyHint: true`, 지우거나 덮어쓸 수 있는 도구는 `destructiveHint: true`로 표시합니다.
 
 | 권한 | 도구 |
 | --- | --- |
-| `workouts:read`, `profile:read` | `search_exercises`, `list_workouts`, `get_workout_detail`, `get_progress_summary`, `get_active_workout`, `get_gym_profile`, `list_routines`, `get_workout_import_guide` |
-| `routines:write` | `queue_workout_draft` |
+| `workouts:read` | `search_exercises`, `list_workouts`, `get_workout_detail`, `get_progress_summary`, `get_exercise_history`, `get_active_workout` |
+| `profile:read` | `get_gym_profile`, `list_routines`, `get_routine`, `list_body_composition`, `get_body_composition_trend`, `get_daily_condition` |
+| `routines:write` | `queue_workout_draft`, `get_draft_status` |
+| 권한 불필요 | `get_workout_import_guide` |
+| `app:control` 서버 저장 | `save_body_composition`, `save_daily_condition`, `save_session_feedback` |
+| `app:control` 웹훅 | `register_webhook`, `list_webhooks`, `delete_webhook` |
 | `app:control` 운동 | `start_workout`, `pause_workout`, `resume_workout`, `finish_workout`, `cancel_workout`, `update_workout` |
 | `app:control` 세트 | `start_set`, `complete_set`, `undo_set`, `add_sets`, `update_set`, `remove_set`, `start_rest_timer`, `stop_rest_timer` |
 | `app:control` 종목 | `add_exercises`, `update_exercise`, `replace_exercise`, `remove_exercise`, `reorder_exercise`, `group_exercises`, `ungroup_exercise` |
 | `app:control` 기록 | `log_workout`, `merge_workouts`, `delete_workouts`, `list_trash`, `restore_trash`, `empty_trash` |
-| `app:control` 내 데이터 | `save_custom_exercise`, `delete_custom_exercise`, `save_routine`, `delete_routine`, `save_gym`, `delete_gym`, `set_gym_equipment` |
+| `app:control` 내 데이터 | `save_custom_exercise`, `delete_custom_exercise`, `save_routine`, `update_routine`, `delete_routine`, `save_gym`, `delete_gym`, `set_gym_equipment` |
 | `app:control` 앱 | `get_settings`, `update_settings`, `open_screen`, `get_command_status`, `cancel_command` |
 
 권한이 추가되기 전에 연결한 AI 앱은 다시 연결해야 앱을 조작할 수 있습니다.
+
+### 사용 예시
+
+도구에 넘기는 인자입니다. 날짜는 `YYYY-MM-DD`, 체성분은 kg 단위입니다.
+
+| 도구 | 예시 |
+| --- | --- |
+| `save_body_composition` | `{"date":"2026-12-28","weightKg":78.1,"skeletalMuscleKg":36.4,"bodyFatKg":14.2,"bodyFatPercent":18.2,"bmi":24.6,"basalMetabolicRateKcal":1750,"visceralFatLevel":6,"segmentalMuscleKg":{"leftArm":3.4,"rightArm":3.5,"trunk":28.1,"leftLeg":9.6,"rightLeg":9.7}}` |
+| `list_body_composition` | `{"from":"2026-10-01","limit":10}` |
+| `get_body_composition_trend` | `{"count":5}` |
+| `save_daily_condition` | `{"date":"2026-12-28","sleepHours":6.5,"sleepQuality":3,"fatigue":6,"soreness":[{"area":"가슴","level":4}],"jointPain":[{"area":"왼쪽 무릎","intensity":3}],"headache":false}` |
+| `get_daily_condition` | `{"days":7}` 또는 `{"date":"2026-12-28"}` |
+| `save_session_feedback` | `{"sessionId":"…","note":"전체적으로 좋았음","exercises":[{"exerciseItemId":"…","stimulus":4,"failureTypes":["STRENGTH"]}]}` |
+| `get_exercise_history` | `{"exerciseId":"bench-press","limit":10}` |
+| `get_routine` | `{"routineId":"…"}` |
+| `update_routine` | `{"routineId":"…","name":"상체 A"}`. 종목을 바꿀 때는 `get_routine` 결과의 `exercises`를 고쳐 전체를 보냄 |
+| `get_draft_status` | `{"draftId":"…"}`. 결과는 `queued`, `delivered`, `accepted`, `dismissed` |
+| `register_webhook` | `{"url":"https://example.com/iron","events":["workout.finished"]}` |
+| `list_webhooks` / `delete_webhook` | `{}` / `{"webhookId":"…"}` |
+
+- 같은 날짜의 체성분은 `"overwrite": true`를 보내야 바뀝니다. 컨디션과 피드백은 보낸 항목만 합치며 `"mode": "replace"`를 보내면 새로 씁니다.
+- 사진에서 잘못 읽은 숫자를 찾을 수 있도록 체중·체지방량·체지방률이 서로 맞지 않으면 `warnings`로 알립니다.
+- `failureTypes`는 `NONE`, `STRENGTH`, `TECHNIQUE`, `BREATHING`, `PAIN`, `OTHER`입니다.
+
+### 웹훅
+
+운동을 완료하거나 취소하면 앱이 서버에 알리고 서버가 등록된 주소로 `POST`를 보냅니다. 앱이 오프라인이면 다시 연결된 뒤에 보냅니다.
+
+```json
+{
+  "id": "이벤트 ID",
+  "type": "workout.finished",
+  "timestamp": "2026-12-28T10:00:00.000Z",
+  "data": { "sessionId": "…", "title": "상체 A", "date": "2026-12-28", "durationSeconds": 3600, "completedSets": 18, "totalVolumeKg": 6240, "averageRpe": 8.1 }
+}
+```
+
+- **서명:** [Standard Webhooks](https://www.standardwebhooks.com/) 형식입니다. 등록할 때 한 번만 보여주는 `whsec_…`의 뒷부분을 base64로 풀어 키로 쓰고, `webhook-id.webhook-timestamp.본문`의 HMAC-SHA256을 base64로 만든 값이 `webhook-signature`의 `v1,` 뒤와 같은지 확인합니다. 오래된 `webhook-timestamp`는 거부하세요.
+- **재시도:** 10초 안에 2xx로 응답하지 않으면 1분, 5분, 30분, 2시간, 6시간 뒤에 같은 `webhook-id`로 다시 보냅니다.
+- **제한:** 사용자당 5개, 기본 포트의 공개 HTTPS 주소만 등록할 수 있습니다. 내부망과 클라우드 메타데이터 주소는 연결할 때도 막습니다.
+- **해제:** 등록한 AI 앱의 연결을 해제하면 웹훅도 삭제됩니다.
+
+웹훅은 요청을 받을 수 있는 서버나 자동화 서비스로만 보낼 수 있습니다. 일반 AI 채팅 앱은 웹훅을 직접 받지 못합니다.
+
+### AI 앱 자동 등록
+
+OAuth 메타데이터의 `registration_endpoint`(`/reg`)로 AI 앱이 스스로 등록합니다(RFC 7591). 등록만으로는 아무 기록도 볼 수 없고, 사용자가 로그인해 허용해야 연결됩니다. 앱 이름은 앱이 직접 정하므로 허용 화면의 ‘이동할 주소’를 확인하세요. 주소당 1시간에 20번으로 제한하고, 7일 동안 아무도 연결하지 않은 앱은 정리합니다.
 
 ## 관리
 
@@ -50,13 +101,13 @@ npm start    # http://localhost:8787/mcp
 | `invite` | 72시간 유효한 일회용 가입 링크 |
 | `reset <사용자>` | 일회용 비밀번호 재설정 링크. 사용하면 기존 연결도 모두 해제 |
 | `users` / `clients` | 계정 / 등록된 AI 앱 목록 |
-| `add-client <이름> <콜백 주소>...` | AI 앱 등록. 비밀값이 필요한 앱은 `--secret-post` 또는 `--secret-basic` 추가 |
+| `add-client <이름> <콜백 주소>...` | 자동 등록을 지원하지 않는 AI 앱을 직접 등록. 비밀값이 필요한 앱은 `--secret-post` 또는 `--secret-basic` 추가 |
 | `remove-client <ID>` | AI 앱 등록과 그 연결 삭제 |
 | `revoke <사용자>` | 사용자의 모든 AI 앱과 기기 연결 해제 |
-| `delete-user <사용자> --yes` | 계정과 서버의 기록·초안 영구 삭제 |
+| `delete-user <사용자> --yes` | 계정과 서버의 기록·체성분·컨디션·피드백·초안 영구 삭제 |
 | `import <사용자> <백업.json>` | 서버 사본을 앱 백업 파일로 교체 |
 | `backup <새 파일>` | 실행 중에도 안전한 DB 사본 생성 |
 
-Claude는 첫 실행 때 콜백 주소 `https://claude.ai/api/mcp/auth_callback`으로 등록됩니다. 앱의 AI 연결 화면이나 `clients` 명령에서 ID를 확인해 커넥터의 OAuth 클라이언트 ID에 입력합니다.
+Claude는 첫 실행 때 콜백 주소 `https://claude.ai/api/mcp/auth_callback`으로 등록됩니다. 자동 등록이 되는 앱은 클라이언트 ID를 비워 두면 됩니다. 필요하면 앱의 AI 연결 화면이나 `clients` 명령에서 ID를 확인해 커넥터의 OAuth 클라이언트 ID에 입력합니다.
 
-DB와 그 사본에는 운동 기록, 서명 키, 클라이언트 비밀값이 들어 있으므로 비공개로 보관하세요. 비밀번호와 토큰은 해시만 저장합니다.
+DB와 그 사본에는 운동 기록, 체성분·컨디션·피드백, 서명 키, 클라이언트와 웹훅 비밀값이 들어 있으므로 비공개로 보관하세요. 비밀번호와 토큰은 해시만 저장합니다.

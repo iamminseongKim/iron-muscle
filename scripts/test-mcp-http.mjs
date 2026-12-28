@@ -148,6 +148,6 @@ assert.equal(batchRes.status, 200);
 assert.equal(batchRes.body.length, 2);
 assert.equal(batchRes.body[0].id, 1);
 assert.equal(batchRes.body[1].id, 2);
-assert.equal(batchRes.body[1].result.tools.length, 9);
+assert.equal(batchRes.body[1].result.tools.length, 11);
 
 console.log('MCP HTTP Streamable transport, auth, CORS, and batch tests passed');

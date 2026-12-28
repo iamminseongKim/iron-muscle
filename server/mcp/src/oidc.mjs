@@ -21,6 +21,10 @@ function createAdapter(db) {
     }
 
     async upsert(id, payload, expiresIn) {
+      if (this.model === 'Client') {
+        db.prepare('insert into clients (id, metadata, created_at, dynamic) values (?, ?, ?, 1)').run(id, JSON.stringify(payload), Date.now());
+        return;
+      }
       const { jti, ...rest } = payload;
       db.prepare(`insert into oidc (model, id, payload, account_id, grant_id, uid, expires_at) values (?, ?, ?, ?, ?, ?, ?)
         on conflict (model, id) do update set payload = excluded.payload, account_id = excluded.account_id,
@@ -88,6 +92,8 @@ export function createProvider({ db, issuer, mcpUrl }) {
       userinfo: { enabled: false },
       rpInitiatedLogout: { enabled: false },
       revocation: { enabled: true },
+      // Open to anyone, like the login page. A registered app still sees nothing until a user signs in and allows it.
+      registration: { enabled: true, issueRegistrationAccessToken: false },
       resourceIndicators: {
         enabled: true,
         defaultResource: () => mcpUrl,

@@ -64,6 +64,7 @@ export function revokeAccess(db, userId) {
   db.prepare('delete from oidc where account_id = ?').run(userId);
   db.prepare('delete from devices where user_id = ?').run(userId);
   db.prepare('delete from commands where user_id = ?').run(userId);
+  db.prepare('delete from webhooks where user_id = ?').run(userId);
 }
 
 export async function redeemLink(db, token, { username, password }, maxUsers) {

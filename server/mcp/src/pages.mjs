@@ -21,9 +21,9 @@ button.quiet{background:transparent;color:inherit}
 
 const SCOPE_LABELS = {
   'workouts:read': '운동 기록 읽기',
-  'profile:read': '기구 정보와 저장한 루틴 읽기',
+  'profile:read': '기구 정보, 저장한 루틴, 체성분, 컨디션 읽기',
   'routines:write': '운동 초안 보내기',
-  'app:control': '운동 시작·기록·중단, 기록 수정·삭제, 앱 설정 변경',
+  'app:control': '운동 시작·기록·중단, 기록 수정·삭제, 체성분·컨디션·피드백 저장, 운동 종료를 외부 주소로 알리기, 앱 설정 변경',
 };
 
 export const PAGE_HEADERS = {

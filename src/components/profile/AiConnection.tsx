@@ -109,10 +109,10 @@ export function AiConnection() {
         {link.problem !== 'signed_out' && <details className="border-t border-line-subtle pt-2">
           <summary className="min-h-[44px] cursor-pointer py-3 text-sm font-semibold">{t('AI 앱에서 연결하는 방법')}</summary>
           <div className="space-y-4 pb-2">
-            <p className="text-sm leading-relaxed text-ink-secondary">{t('AI 앱의 커넥터 설정에 아래 주소와 클라이언트 ID를 넣고 같은 계정으로 로그인하세요.')}</p>
-            <p className="text-sm leading-relaxed text-ink-secondary">{t('목록에 없는 AI 앱은 서버 관리자가 먼저 등록해야 합니다.')}</p>
+            <p className="text-sm leading-relaxed text-ink-secondary">{t('AI 앱의 커넥터 설정에 아래 주소를 넣고 같은 계정으로 로그인하세요.')}</p>
             {copyRow(t('MCP 서버 주소'), link.mcpUrl)}
             <p className="text-sm leading-relaxed text-ink-secondary">{t('앱이 열려 있을 때 AI 앱의 요청이 바로 실행됩니다. 닫혀 있으면 2시간 안에 앱을 열 때 실행됩니다.')}</p>
+            {link.clients.length > 0 && <p className="text-sm leading-relaxed text-ink-secondary">{t('클라이언트 ID는 비워 두면 자동으로 등록됩니다. AI 앱이 요구할 때만 아래 값을 넣으세요.')}</p>}
             {link.clients.map(client => copyRow(`${client.name} ${t('클라이언트 ID')}`, client.id))}
           </div>
         </details>}
@@ -143,7 +143,7 @@ export function AiConnection() {
         />
         <ConfirmDialog
           open={confirm === 'delete'} title={t('서버 데이터를 삭제할까요?')}
-          description={t('서버의 운동 기록 사본과 AI 초안을 지우고 모든 연결을 해제합니다. 이 기기의 기록은 그대로 남습니다. AI 앱에 이미 전달된 내용은 지울 수 없습니다.')}
+          description={t('서버의 운동 기록 사본, AI 초안, 체성분, 컨디션, 운동 피드백을 지우고 모든 연결을 해제합니다. 체성분, 컨디션, 피드백은 서버에만 있어 복구할 수 없습니다. 이 기기의 운동 기록은 그대로 남습니다. AI 앱에 이미 전달된 내용은 지울 수 없습니다.')}
           confirmLabel={t('삭제')} cancelLabel={t('취소')} tone="danger" onCancel={cancel}
           onConfirm={() => { setConfirm(null); void run(async () => { await deleteServerData(); showToast(t('서버 데이터를 삭제했습니다.'), 'success'); }); }}
         />
@@ -193,9 +193,11 @@ function ConnectSheet({ open, initialAddress = '', initialUsername = '', onClose
             <p className="break-all font-bold">{t('운동 기록 사본이 이 서버에 저장됩니다')}<br />{new URL(checked).host}</p>
             <ul className="list-disc space-y-1 pl-5">
               <li>{t('저장: 운동 기록과 메모, 내 운동, 루틴, 기구 정보')}</li>
-              <li>{t('제외: 체중, 건강 앱 정보')}</li>
+              <li>{t('앱은 체중과 건강 앱 정보를 올리지 않습니다.')}</li>
+              <li>{t('AI 앱에 알려 준 체성분, 컨디션, 운동 피드백은 이 서버에만 저장됩니다.')}</li>
               <li>{t('운동을 완료하거나 앱을 열 때 자동으로 올립니다.')}</li>
               <li>{t('서버 관리자와 내가 허용한 AI 앱이 볼 수 있습니다.')}</li>
+              <li>{t('앱 조작을 허용한 AI 앱은 운동 종료 알림을 받을 외부 주소를 등록할 수 있습니다. 연결을 해제하면 알림도 멈춥니다.')}</li>
               <li>{t('앱 조작을 허용한 AI 앱은 확인을 다시 묻지 않고 운동을 시작·중단하고 기록을 수정·삭제할 수 있습니다. 이때 진행 중인 운동 내용도 서버를 거쳐 전달됩니다.')}</li>
             </ul>
           </div>

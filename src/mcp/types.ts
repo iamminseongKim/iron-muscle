@@ -71,10 +71,37 @@ export interface McpStore {
   loadBackup(): Promise<WorkoutBackup>;
   queueDraft(draft: WorkoutDraftRecord): Promise<WorkoutDraftRecord>;
   listDrafts?(): Promise<WorkoutDraftRecord[]>;
+  /** One draft, or the latest ones. Absent when the store cannot tell whether the app has them. */
+  draftStatus?(id?: string): Promise<DraftStatus[]>;
+  /** Data that AI apps write and only the server keeps. Lists are newest first. */
+  records?: {
+    get(kind: RecordKind, key: string): Promise<Record<string, any> | null>;
+    put(kind: RecordKind, key: string, value: Record<string, unknown>): Promise<void>;
+    list(kind: RecordKind, filter: { from?: string; to?: string; limit: number }): Promise<Record<string, any>[]>;
+  };
+  webhooks?: {
+    register(url: string, events: string[]): Promise<object>;
+    list(): Promise<object[]>;
+    remove(id: string): Promise<boolean>;
+  };
   /** Relays a command to the user's app. Absent when no app can be reached; the control tools are then hidden. */
   runCommand?(action: string, args: Record<string, unknown>): Promise<AppCommand>;
   getCommand?(id: string): Promise<AppCommand | null>;
   cancelCommand?(id: string): Promise<AppCommand | null>;
+}
+
+/** body and condition are keyed by date, feedback by workout id. */
+export type RecordKind = 'body' | 'condition' | 'feedback';
+
+export interface DraftStatus {
+  draftId: string;
+  title: string;
+  source: string;
+  createdAt: string;
+  /** queued: the app has not fetched it. delivered: in the app's inbox. */
+  status: 'queued' | 'delivered' | 'accepted' | 'dismissed';
+  deliveredAt: string | null;
+  resolvedAt: string | null;
 }
 
 export interface AppCommand {

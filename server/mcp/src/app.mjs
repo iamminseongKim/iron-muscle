@@ -5,6 +5,8 @@ import { createCommands } from './commands.mjs';
 import { AccountError, authenticate, createLimiter, findLink, findUser, redeemLink } from './accounts.mjs';
 import { createUserStore } from './db.mjs';
 import { createProvider, MCP_SCOPES } from './oidc.mjs';
+import { clientMetadata, roomForClient } from './registration.mjs';
+import { createWebhooks } from './webhooks.mjs';
 import { consentPage, donePage, errorPage, expiredLinkPage, linkPage, loginPage, PAGE_HEADERS } from './pages.mjs';
 
 const FORM_LIMIT = 8 * 1024;
@@ -29,7 +31,7 @@ async function readBody(req, limit) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.1.0', answerMs }) {
+export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.2.0', answerMs, webhookOptions }) {
   const mcpUrl = `${issuer}/mcp`;
   const metadataUrl = `${issuer}/.well-known/oauth-protected-resource/mcp`;
   const provider = createProvider({ db, issuer, mcpUrl });
@@ -40,6 +42,7 @@ export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.1.0', a
     account: createLimiter({ limit: 30, windowMs: LOGIN_WINDOW }),
     address: createLimiter({ limit: 30, windowMs: LOGIN_WINDOW }),
   };
+  const registrations = createLimiter({ limit: 20, windowMs: 60 * 60 * 1000 });
 
   const send = (res, status, body, headers = {}) => {
     res.writeHead(status, { 'Cache-Control': 'no-store', ...headers });
@@ -56,9 +59,11 @@ export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.1.0', a
     return { username: form.get('username') || '', password: form.get('password') || '' };
   }
 
+  // nginx overwrites X-Real-IP; the app itself is reachable from loopback only.
+  const addressOf = req => req.headers['x-real-ip'] || req.socket.remoteAddress;
+
   function mayAttemptLogin(req, username) {
-    // nginx overwrites X-Real-IP; the app itself is reachable from loopback only.
-    const address = req.headers['x-real-ip'] || req.socket.remoteAddress;
+    const address = addressOf(req);
     const name = username.trim().toLowerCase();
     const pair = `${name} ${address}`;
     // Every limit is counted, so avoid short-circuiting.
@@ -67,7 +72,8 @@ export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.1.0', a
   }
 
   const commands = createCommands(db, { answerMs });
-  const handleApi = createApi({ db, commands, mcpUrl, serverVersion, readBody, sendJson, mayAttemptLogin });
+  const webhooks = createWebhooks(db, webhookOptions);
+  const handleApi = createApi({ db, commands, webhooks, mcpUrl, serverVersion, readBody, sendJson, mayAttemptLogin });
 
   async function handleMcp(req, res) {
     const body = req.method === 'POST' ? await readBody(req, MCP_LIMIT) : undefined;
@@ -77,7 +83,7 @@ export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.1.0', a
         const token = value && await provider.AccessToken.find(value);
         if (!token || token.aud !== mcpUrl || !findUser(db, token.accountId)) return null;
         return {
-          store: createUserStore(db, token.accountId, { commands, clientId: token.clientId, source: (await provider.Client.find(token.clientId))?.clientName || 'AI' }),
+          store: createUserStore(db, token.accountId, { commands, webhooks, clientId: token.clientId, source: (await provider.Client.find(token.clientId))?.clientName || 'AI' }),
           scopes: (token.scope || '').split(' '),
           serverVersion,
         };
@@ -89,6 +95,23 @@ export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.1.0', a
       headers['WWW-Authenticate'] = `Bearer ${reason}resource_metadata="${metadataUrl}", scope="${MCP_SCOPES.join(' ')}"`;
     }
     send(res, result.status, result.body === undefined ? undefined : JSON.stringify(result.body), headers);
+  }
+
+  /** RFC 7591. The provider validates and stores the client; this limits who can ask and what they can set. */
+  async function handleRegistration(req, res) {
+    const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type' };
+    if (req.method === 'OPTIONS') return send(res, 204, undefined, headers);
+    if (req.method !== 'POST') return sendJson(res, 405, { error: 'invalid_request' }, headers);
+    if (!registrations.take(addressOf(req))) return sendJson(res, 429, { error: 'temporarily_unavailable', error_description: 'too many registrations, try again later' }, headers);
+    let input;
+    try { input = JSON.parse(await readBody(req, FORM_LIMIT)); } catch (error) { if (error.status) throw error; }
+    const { metadata, ...problem } = clientMetadata(input);
+    if (!metadata) return sendJson(res, 400, problem, headers);
+    if (!roomForClient(db)) return sendJson(res, 503, { error: 'temporarily_unavailable' }, headers);
+    req.body = metadata;
+    req.headers['content-type'] = 'application/json';
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    return handleOidc(req, res);
   }
 
   async function handleInteraction(req, res, uid, action) {
@@ -173,6 +196,7 @@ export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.1.0', a
         bearer_methods_supported: ['header'],
       }, { 'Access-Control-Allow-Origin': '*' });
     }
+    if (pathname === '/reg') return handleRegistration(req, res);
     if (parts[0] === 'interaction' && parts.length <= 3) return handleInteraction(req, res, parts[1], parts[2]);
     if (parts[0] === 'link' && parts.length === 2) return handleLink(req, res, parts[1]);
     // OAuth clients may look for either discovery document.
@@ -193,5 +217,5 @@ export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.1.0', a
     });
   });
   server.requestTimeout = 30_000;
-  return { server, provider };
+  return { server, provider, webhooks };
 }

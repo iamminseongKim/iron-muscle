@@ -155,6 +155,20 @@ refused('save_custom_exercise', { name: 'zercher hold x', category: 'legs', equi
 assert.equal(run('save_custom_exercise', { exerciseId: custom.id, name: 'Zercher Hold Y' }).exercise.id, custom.id);
 const routine = run('save_routine', { name: 'Push day', plan }).routine;
 assert.equal(run('save_routine', { name: 'Push day 2', workoutId: history()[0].id, routineId: routine.id }).routine.id, routine.id);
+{
+  const current = run('save_routine', { name: 'Pair', plan }).routine;
+  const edited = current.exercises.map(({ exerciseId, sets }) => ({ exerciseId, sets: sets.map(set => ({ ...set, reps: 6 })) }));
+  const updated = run('update_routine', { routineId: current.id, exercises: [...edited, { exerciseId: 'lat-pulldown', sets: [{ reps: 12 }] }] }).routine;
+  assert.deepEqual([updated.id, updated.name, updated.exercises.length], [current.id, 'Pair', current.exercises.length + 1]);
+  assert.deepEqual([updated.exercises[0].sets[0].reps, updated.exercises.at(-1).sets[0].rest, updated.exercises.at(-1).equipment], [6, 90, 'cable']);
+  const renamed = run('update_routine', { routineId: current.id, name: 'Pair 2' }).routine;
+  assert.deepEqual([renamed.name, renamed.exercises.length], ['Pair 2', updated.exercises.length]);
+  refused('update_routine', { routineId: current.id }, /name or exercises/);
+  refused('update_routine', { routineId: 'x', name: 'y' }, /not found/);
+  refused('update_routine', { routineId: current.id, exercises: [{ exerciseId: 'made-up', sets: [{ reps: 5 }] }] }, /Unknown exerciseId/);
+  refused('update_routine', { routineId: current.id, exercises: [{ exerciseId: 'lat-pulldown', sets: [{ reps: 5000 }] }] }, /out of range/);
+  run('delete_routine', { routineId: current.id });
+}
 run('start_workout', { routineId: routine.id });
 run('cancel_workout');
 run('delete_routine', { routineId: routine.id });
