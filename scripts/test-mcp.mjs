@@ -158,10 +158,21 @@ assert.equal(listed.count, 1);
 assert.equal(listed.workouts[0].id, 'sess-w4d1');
 assert.equal(listed.dataAsOf, sampleBackup.exportedAt);
 
-// Synced copies do not offer the in-progress workout
-const synced = (method, params) => handleMcpRequest({ jsonrpc: '2.0', id: 1, method, params }, { ...context, omitActiveWorkout: true });
-assert.ok(!(await synced('tools/list')).result.tools.some(tool => tool.name === 'get_active_workout'));
-assert.equal((await synced('tools/call', { name: 'get_active_workout', arguments: {} })).error.code, -32601);
+// App control exists only when the store can reach an app, and needs its own scope
+const names = async ctx => (await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ctx)).result.tools.map(tool => tool.name);
+assert.ok(!(await names(context)).includes('start_workout'));
+const sent = [];
+const live = { ...context, store: { ...context.store, runCommand: async (action, args) => { sent.push([action, args]); return { commandId: 'c1', action, status: action === 'finish_workout' ? 'pending' : 'done', appOnline: false, result: { live: true } }; } } };
+const control = async (name, args, ctx = live) => handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args || {} } }, ctx);
+assert.ok((await names(live)).includes('start_workout'));
+assert.equal(new Set(await names(live)).size, (await names(live)).length, 'tool names are unique');
+assert.ok(!(await names({ ...live, scopes: ['workouts:read'] })).includes('start_workout'));
+assert.equal((await control('start_workout', {}, { ...live, scopes: ['workouts:read'] })).error.code, -32003);
+assert.equal(sent.length, 0);
+assert.equal(JSON.parse((await control('get_active_workout')).result.content[0].text).live, true);
+assert.match((await control('finish_workout')).result.content[0].text, /not open on the phone/);
+assert.deepEqual(sent.map(item => item[0]), ['get_active_workout', 'finish_workout']);
+assert.equal((await control('start_workout', {}, context)).error.code, -32601);
 
 // get_workout_detail
 const detail = parseText(await call('tools/call', { name: 'get_workout_detail', arguments: { sessionId: 'sess-w4d1' } }));

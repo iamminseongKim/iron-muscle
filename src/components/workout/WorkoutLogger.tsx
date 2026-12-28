@@ -1,7 +1,6 @@
 import { useExerciseDrag } from '../../hooks/useExerciseDrag';
 import { removeSession, saveWithRecovery, saveReplacementWithRecovery, canUndoReplacement, undoReplacement } from '../../utils/recovery';
-import { loadHealthPreferences, enqueueWorkout } from '../../services/health/healthStore';
-import { flushWorkoutExports } from '../../services/health/healthService';
+import { loadHealthPreferences } from '../../services/health/healthStore';
 import { displayExercise, t } from '../../i18n';
 import { getLanguage, useLanguage } from '../../i18n';
 import { BodyPartIcon } from '../common/BodyPartIcon';
@@ -34,9 +33,10 @@ import { AiRoutineImportPanel } from './AiRoutineImportPanel';
 import { DraftInbox } from './DraftInbox';
 import { WorkoutCompleteSummary } from './WorkoutCompleteSummary';
 import { ReorderExercisesModal } from './ReorderExercisesModal';
-import { repeatWorkout, moveWorkoutExercise, reorderWorkoutExercise, replaceWorkoutExercise } from '../../utils/workoutFlow';
+import { finishActiveWorkout, REST_TIMER_REQUEST, WORKOUT_FINISHED, type FinishedWorkout, type RestTimerRequest } from '../../utils/workoutActions';
+import { linkWorkoutExercises, unlinkWorkoutExercise, removeWorkoutExercise, repeatWorkout, moveWorkoutExercise, reorderWorkoutExercise, replaceWorkoutExercise } from '../../utils/workoutFlow';
 import { calculateSessionVolume, calculateSessionReps, calculateAverageRPE, convertWeight } from '../../utils/calculations';
-import { saveActiveSession, loadActiveSession, completeWorkoutSession, loadSavedSessions, loadSampleDataForDemo } from '../../utils/storage';
+import { saveActiveSession, loadActiveSession, loadSavedSessions, loadSampleDataForDemo } from '../../utils/storage';
 import { findPreviousMachineExercise, convertExerciseSets } from '../../utils/gymWorkout';
 import { soundManager } from '../../utils/audio';
 import { resolveRecordedExercise, sanitizeSessionExercises } from '../../utils/exerciseResolver';
@@ -432,18 +432,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
   const executeDeleteExercise = (index: number) => {
     const latest = loadActiveSession();
     if (!latest) return;
-    const target = latest.exercises[index];
-    const remaining = latest.exercises.filter((_, i) => i !== index);
-    const orphanGroupId = target?.groupId && remaining.filter(ex => ex.groupId === target.groupId).length < 2
-      ? target.groupId
-      : undefined;
-    const newExercises = orphanGroupId
-      ? remaining.map(ex => {
-          if (ex.groupId !== orphanGroupId) return ex;
-          const { groupId, groupType, groupLabel, groupColor, ...rest } = ex;
-          return rest;
-        })
-      : remaining;
+    const newExercises = removeWorkoutExercise(latest.exercises, latest.exercises[index]?.id);
 
     const updated = {
       ...latest,
@@ -477,26 +466,8 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
   // 종목 묶기 (슈퍼세트/컴파운드세트)
   const handleLinkExercises = (exerciseIds: string[], groupType: ExerciseGroupType) => {
     if (!session) return;
-    const groupId = 'group-' + Date.now();
     const groupName = groupType === 'superset' ? t('슈퍼세트') : groupType === 'compound' ? t('컴파운드세트') : t('자이언트세트');
-    const groupColor = groupType === 'superset' ? 'rgb(var(--accent-rgb))' : '#FF9500';
-
-    const existingGroupIds = new Set(session.exercises.map((e) => e.groupId).filter(Boolean));
-    const groupLetter = String.fromCharCode(65 + existingGroupIds.size);
-
-    const updatedExercises = session.exercises.map((ex) => {
-      const matchIdx = exerciseIds.indexOf(ex.id);
-      if (matchIdx !== -1) {
-        return {
-          ...ex,
-          groupId,
-          groupType,
-          groupLabel: `${groupName} ${groupLetter}-${matchIdx + 1}`,
-          groupColor,
-        };
-      }
-      return ex;
-    });
+    const updatedExercises = linkWorkoutExercises(session.exercises, exerciseIds, groupType, groupName);
 
     const updated = {
       ...session,
@@ -511,17 +482,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     if (!session) return;
     const target = session.exercises.find((e) => e.id === exerciseId);
     if (!target || !target.groupId) return;
-    const gId = target.groupId;
-
-    const remaining = session.exercises.filter((e) => e.groupId === gId && e.id !== exerciseId);
-
-    const updatedExercises = session.exercises.map((ex) => {
-      if (ex.id === exerciseId || remaining.length <= 1) {
-        const { groupId, groupType, groupLabel, groupColor, ...rest } = ex;
-        return rest;
-      }
-      return ex;
-    });
+    const updatedExercises = unlinkWorkoutExercise(session.exercises, exerciseId);
 
     const updated = {
       ...session,
@@ -603,37 +564,30 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
 
   const finalizeCompleteWorkout = () => {
     if (!session) return;
-    const finalDuration = getLatestDuration();
-
-    const finalSession: WorkoutSession = {
-      ...session,
-      durationSeconds: finalDuration,
-      completed: true,
-      endTime: new Date().toISOString(),
-      overallRpe: calculateAverageRPE(session) || undefined,
-    };
-
-    let history: WorkoutSession[];
-    try {
-      history = completeWorkoutSession(finalSession);
-    } catch (error) {
-      setFlowMessage((error as Error).message);
-      return;
-    }
-    soundManager.playSuccessSound();
-    let healthMessage = '';
-    try {
-      if (enqueueWorkout(finalSession)) {
-        healthMessage = '\n' + t('건강 앱 전송을 예약했습니다. 마이에서 결과를 확인하세요.');
-        void flushWorkoutExports().catch(() => {});
-      }
-    } catch { healthMessage = '\n' + t('운동은 저장했지만 건강 앱 전송을 예약하지 못했습니다.'); }
-    setSession(null);
-
-    setRestTimerState(previous => ({ ...previous, isOpen: false }));
-    setFlowMessage('');
-    setCompletion({ session: finalSession, history, healthMessage });
+    try { finishActiveWorkout(); }
+    catch (error) { setFlowMessage((error as Error).message); }
   };
+
+  // Finishing here and finishing from a connected AI app end the same way.
+  useEffect(() => {
+    const finished = (event: Event) => {
+      const { session: done, history, health } = (event as CustomEvent<FinishedWorkout>).detail;
+      soundManager.playSuccessSound();
+      setSession(null);
+      setRestTimerState(previous => ({ ...previous, isOpen: false }));
+      setConfirmState(null);
+      setFlowMessage('');
+      setCompletion({ session: done, history, healthMessage: health === 'queued' ? '\n' + t('건강 앱 전송을 예약했습니다. 마이에서 결과를 확인하세요.') : health === 'failed' ? '\n' + t('운동은 저장했지만 건강 앱 전송을 예약하지 못했습니다.') : '' });
+    };
+    const rest = (event: Event) => {
+      const request = (event as CustomEvent<RestTimerRequest | null>).detail;
+      if (!request) { setRestTimerState(previous => ({ ...previous, isOpen: false })); return; }
+      setRestTimerState(previous => ({ ...request, isOpen: true, runId: previous.runId + 1 }));
+    };
+    window.addEventListener(WORKOUT_FINISHED, finished);
+    window.addEventListener(REST_TIMER_REQUEST, rest);
+    return () => { window.removeEventListener(WORKOUT_FINISHED, finished); window.removeEventListener(REST_TIMER_REQUEST, rest); };
+  }, []);
 
   const handleCompleteWorkout = () => {
     if (!session) return;

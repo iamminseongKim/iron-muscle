@@ -82,7 +82,7 @@ export function AiConnection() {
     <section data-ai-connection className="tds-card p-5 space-y-4" aria-labelledby="ai-connection-title">
       <h3 id="ai-connection-title" className="font-bold flex items-center gap-2"><Bot size={18} aria-hidden="true" />{t('AI 연결')}</h3>
       {!link ? <>
-        <p className="text-sm leading-relaxed text-ink-secondary">{t('내 서버를 연결하면 AI 앱이 운동 기록을 읽고 오늘 운동을 보내줄 수 있습니다. 연결하지 않으면 기록은 이 기기에만 저장됩니다.')}</p>
+        <p className="text-sm leading-relaxed text-ink-secondary">{t('내 서버를 연결하면 AI 앱으로 운동 기록을 읽고 운동 시작, 기록, 수정까지 할 수 있습니다. 연결하지 않으면 기록은 이 기기에만 저장됩니다.')}</p>
         <button type="button" className={primary} onClick={() => setSheetOpen(true)}>{t('내 서버 연결')}</button>
       </> : <>
         <div>
@@ -106,6 +106,7 @@ export function AiConnection() {
           <div className="space-y-4 pb-2">
             <p className="text-sm leading-relaxed text-ink-secondary">{t('AI 앱의 커넥터 설정에 아래 주소와 클라이언트 ID를 넣고 같은 계정으로 로그인하세요.')}</p>
             {copyRow(t('MCP 서버 주소'), link.mcpUrl)}
+            <p className="text-sm leading-relaxed text-ink-secondary">{t('앱이 열려 있을 때 AI 앱의 요청이 바로 실행됩니다. 닫혀 있으면 2시간 안에 앱을 열 때 실행됩니다.')}</p>
             {link.clients.map(client => copyRow(`${client.name} ${t('클라이언트 ID')}`, client.id))}
           </div>
         </details>}
@@ -186,9 +187,10 @@ function ConnectSheet({ open, initialAddress = '', initialUsername = '', onClose
             <p className="break-all font-bold">{t('운동 기록 사본이 이 서버에 저장됩니다')}<br />{new URL(checked).host}</p>
             <ul className="list-disc space-y-1 pl-5">
               <li>{t('저장: 운동 기록과 메모, 내 운동, 루틴, 기구 정보')}</li>
-              <li>{t('제외: 체중, 건강 앱 정보, 진행 중인 운동')}</li>
+              <li>{t('제외: 체중, 건강 앱 정보')}</li>
               <li>{t('운동을 완료하거나 앱을 열 때 자동으로 올립니다.')}</li>
               <li>{t('서버 관리자와 내가 허용한 AI 앱이 볼 수 있습니다.')}</li>
+              <li>{t('앱 조작을 허용한 AI 앱은 확인을 다시 묻지 않고 운동을 시작·중단하고 기록을 수정·삭제할 수 있습니다. 이때 진행 중인 운동 내용도 서버를 거쳐 전달됩니다.')}</li>
             </ul>
           </div>
           <label className="block text-sm font-semibold">{t('사용자 이름')}

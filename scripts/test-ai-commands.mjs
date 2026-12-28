@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+
+const data = new Map();
+globalThis.localStorage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, String(value)), removeItem: key => data.delete(key) };
+globalThis.window = new EventTarget();
+globalThis.document = Object.assign(new EventTarget(), { hidden: false, documentElement: {} });
+globalThis.CustomEvent ??= class extends Event { constructor(type, options) { super(type); this.detail = options?.detail; } };
+
+const built = await build({
+  stdin: { contents: "export * from './src/services/sync/commands'; export { CONTROL_TOOLS } from './src/mcp/control'; export { handleRemoteCommand } from './src/services/sync/remoteControl'; export { createBackup } from './src/utils/backup';", resolveDir: process.cwd() },
+  bundle: true, write: false, platform: 'node', format: 'esm', jsx: 'automatic', define: { 'import.meta.env': '{}' },
+  banner: { js: "import { createRequire } from 'node:module'; const require = createRequire('file:///' + process.cwd() + '/');" },
+});
+const app = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
+const run = (action, args = {}, at) => app.runCommand(action, args, at).result;
+const refused = (action, args, pattern) => {
+  const before = JSON.stringify([...data]);
+  assert.throws(() => run(action, args), error => pattern.test(error.message), `${action} ${JSON.stringify(args)}`);
+  assert.equal(JSON.stringify([...data]), before, `${action} changed data although it was refused`);
+};
+const active = () => JSON.parse(localStorage.getItem('iron_active_session_v1'));
+const history = () => JSON.parse(localStorage.getItem('iron_workout_sessions_v1') || '[]');
+const events = [];
+for (const name of ['iron_rest_timer_request', 'iron_app_preferences_request', 'iron_workout_finished']) window.addEventListener(name, event => events.push([name, event.detail]));
+
+// Every advertised tool is implemented, and nothing else is reachable
+assert.deepEqual([...app.CONTROL_TOOLS.map(tool => tool.name), 'get_active_workout'].sort(), [...app.commandNames].sort());
+refused('constructor', {}, /does not support/);
+
+// No workout yet
+assert.deepEqual(run('get_active_workout'), { activeSession: null });
+for (const action of ['finish_workout', 'cancel_workout', 'pause_workout']) refused(action, {}, /No workout is in progress/);
+
+// Start
+const plan = { title: 'Push', exercises: [{ exerciseId: 'bench-press', name: 'bench-press', sets: 2, reps: 8, weight: 60, restSeconds: 120 }, { exerciseId: 'lat-pulldown', name: 'lat-pulldown', sets: 1, reps: 10, weight: 40 }] };
+refused('start_workout', { plan: { exercises: [{ name: 'No such movement', sets: 1, reps: 1 }] } }, /Unknown exercises: No such movement/);
+refused('start_workout', { plan, routineId: 'x' }, /only one/);
+localStorage.setItem('iron_health_preferences_v1', JSON.stringify({ weight: { kg: 80, source: 'manual', measuredAt: '2026-01-01T00:00:00Z' } }));
+const started = run('start_workout', { plan, conditionEmoji: '🔥', targetPartIds: ['chest'] }, new Date(Date.now() - 60_000)).workout;
+assert.equal(active().durationSeconds, 60, 'counts from when the AI asked');
+assert.equal(active().bodyWeight, 80);
+assert.ok(!JSON.stringify(started).includes('bodyWeight'), 'body weight is never returned');
+assert.deepEqual([active().title, active().conditionEmoji, active().targetCategories], ['Push', '🔥', ['chest']]);
+refused('start_workout', {}, /진행 중인 운동/);
+
+// Sets
+const [bench, pulldown] = active().exercises;
+refused('complete_set', { setId: bench.sets[1].id }, /earlier set/);
+refused('complete_set', { setId: bench.sets[0].id, rpe: 7.3 }, /0\.5 steps/);
+refused('complete_set', { setId: bench.sets[0].id, reps: -1 }, /reps/);
+run('start_set', { setId: bench.sets[0].id });
+refused('start_set', { setId: pulldown.sets[0].id }, /Another set/);
+run('complete_set', { setId: bench.sets[0].id, weight: 62.5, reps: 7, rpe: 8.5, comment: 'good' });
+let set = active().exercises[0].sets[0];
+assert.deepEqual([set.completed, set.weight, set.reps, set.rpe, set.comment, set.plannedWeight], [true, 62.5, 7, 8.5, 'good', 60]);
+assert.deepEqual([events.at(-1)[0], events.at(-1)[1].setId, events.at(-1)[1].initialSeconds], ['iron_rest_timer_request', set.id, 120]);
+refused('complete_set', { setId: set.id }, /already completed/);
+run('undo_set', { setId: set.id });
+assert.equal(active().exercises[0].sets[0].completed, false);
+run('complete_set', { setId: set.id, startRestTimer: false });
+run('start_rest_timer', { seconds: 45 });
+assert.equal(events.at(-1)[1].initialSeconds, 45);
+run('stop_rest_timer');
+assert.equal(events.at(-1)[1], null);
+
+// Pause blocks sets
+run('pause_workout');
+refused('complete_set', { setId: bench.sets[1].id }, /paused/);
+run('resume_workout');
+assert.equal(active().pausedAt, undefined);
+
+// Editing the current workout
+run('update_workout', { notes: 'shoulder ok', checkIn: { energy: 4 } });
+refused('update_workout', { checkIn: { energy: 9 } }, /out of range/);
+refused('update_workout', { date: '2026-01-01' }, /after the workout is finished/);
+run('add_exercises', { exercises: [{ exerciseId: 'barbell-squat', name: 'barbell-squat', sets: 1, reps: 5, weight: 100 }] });
+const squat = active().exercises[2];
+run('update_exercise', { exerciseItemId: squat.id, weightUnit: 'lbs', machineSetting: 'pin 4', feedback: { stimulus: 4 } });
+assert.deepEqual([active().exercises[2].weightUnit, active().exercises[2].sets[0].weight, active().exercises[2].feedback.stimulus], ['lbs', 220.5, 4]);
+refused('update_exercise', { exerciseItemId: squat.id, executionMode: 'sideways' }, /out of range/);
+run('reorder_exercise', { exerciseItemId: squat.id, targetExerciseItemId: bench.id });
+assert.equal(active().exercises[0].id, squat.id);
+run('group_exercises', { exerciseItemIds: [bench.id, pulldown.id], groupType: 'superset' });
+assert.equal(active().exercises.filter(item => item.groupId).length, 2);
+run('ungroup_exercise', { exerciseItemId: bench.id });
+assert.equal(active().exercises.filter(item => item.groupId).length, 0, 'a group of one is dissolved');
+run('add_sets', { exerciseItemId: pulldown.id, sets: [{ reps: 12 }, {}] });
+assert.deepEqual(active().exercises[2].sets.map(item => [item.setNumber, item.weight, item.reps, item.completed]), [[1, 40, 10, false], [2, 40, 12, false], [3, 40, 12, false]]);
+run('remove_set', { setId: active().exercises[2].sets[1].id });
+assert.deepEqual(active().exercises[2].sets.map(item => item.setNumber), [1, 2]);
+run('update_set', { setId: active().exercises[2].sets[1].id, weight: 45, targetRpe: 8 });
+refused('update_set', { setId: active().exercises[2].sets[1].id, side: 'up' }, /out of range/);
+run('replace_exercise', { exerciseItemId: squat.id, exerciseId: 'romanian-deadlift', reason: 'busy' });
+assert.deepEqual([active().exercises[0].exerciseId, active().exercises[0].sets[0].weight], ['romanian-deadlift', 0]);
+refused('complete_set', { setId: active().exercises[0].sets[0].id }, /중량/);
+run('remove_exercise', { exerciseItemId: active().exercises[0].id });
+assert.equal(active().exercises.length, 2);
+
+// Finish
+const finished = run('finish_workout', { notes: 'done' });
+assert.deepEqual([finished.completedSets, finished.incompleteSets, active(), history().length, history()[0].notes], [1, 3, null, 1, 'done']);
+assert.equal(events.at(-1)[0], 'iron_workout_finished');
+
+// History
+const today = history()[0].date;
+refused('log_workout', { plan, date: '2999-01-01' }, /future/);
+refused('log_workout', { plan, date: '2026-02-30' }, /YYYY-MM-DD/);
+const logged = run('log_workout', { plan: { ...plan, exercises: [{ ...plan.exercises[0], targetRpe: 8 }] }, date: today, startTime: '07:30', durationMinutes: 40 }).workout;
+assert.deepEqual([logged.completed, logged.durationSeconds, logged.exercises[0].sets.every(item => item.completed && item.rpe === 8)], [true, 2400, true]);
+run('update_workout', { workoutId: logged.id, title: 'Morning', durationMinutes: 50 });
+run('update_set', { workoutId: logged.id, setId: logged.exercises[0].sets[0].id, reps: 9 });
+const past = run('log_workout', { plan, date: '2020-01-02' }).workout;
+assert.equal(history().at(-1).id, past.id, 'an older workout does not become the latest one');
+run('delete_workouts', { workoutIds: [past.id] });
+let saved = history().find(item => item.id === logged.id);
+assert.deepEqual([saved.title, saved.durationSeconds, saved.exercises[0].sets[0].reps, saved.exercises[0].sets[0].revisions.length], ['Morning', 3000, 9, 1]);
+refused('delete_workouts', { workoutIds: [logged.id, 'missing'] }, /Nothing was deleted/);
+run('delete_workouts', { workoutIds: [logged.id] });
+assert.equal(history().length, 1);
+const trash = run('list_trash').items;
+run('restore_trash', { ids: [trash.find(item => item.kind === 'session' && item.from === 'history').id] });
+assert.equal(history().length, 2);
+run('merge_workouts', { workoutIds: history().map(item => item.id) });
+assert.equal(history().length, 1);
+run('start_workout', { repeatWorkoutId: history()[0].id });
+run('cancel_workout');
+assert.equal(active(), null);
+assert.ok(run('list_trash').items.some(item => item.from === 'active' && item.kind === 'session'));
+run('empty_trash', { all: true });
+assert.deepEqual(run('list_trash').items, []);
+
+// A damaged history is never replaced
+const good = localStorage.getItem('iron_workout_sessions_v1');
+localStorage.setItem('iron_workout_sessions_v1', '{broken');
+const quiet = console.error; console.error = () => {};
+refused('log_workout', { plan, date: today }, /could not be read/);
+console.error = quiet;
+localStorage.setItem('iron_workout_sessions_v1', good);
+
+// Exercises, routines, gyms
+refused('save_custom_exercise', { name: 'Zercher Hold X', category: 'legs', equipment: 'barbell', primaryMuscles: ['wings'] }, /primaryMuscles/);
+const custom = run('save_custom_exercise', { name: 'Zercher Hold X', category: 'legs', equipment: 'barbell', primaryMuscles: ['quads'], secondaryMuscles: ['abs', 'quads'] }).exercise;
+assert.deepEqual(custom.secondaryMuscles, ['abs']);
+refused('save_custom_exercise', { name: 'zercher hold x', category: 'legs', equipment: 'barbell', primaryMuscles: ['quads'] }, /already exists/);
+assert.equal(run('save_custom_exercise', { exerciseId: custom.id, name: 'Zercher Hold Y' }).exercise.id, custom.id);
+const routine = run('save_routine', { name: 'Push day', plan }).routine;
+assert.equal(run('save_routine', { name: 'Push day 2', workoutId: history()[0].id, routineId: routine.id }).routine.id, routine.id);
+run('start_workout', { routineId: routine.id });
+run('cancel_workout');
+run('delete_routine', { routineId: routine.id });
+refused('delete_routine', { routineId: routine.id }, /not found/);
+const gyms = run('save_gym', { name: 'Second' }).gymProfile;
+assert.deepEqual([gyms.gyms.length, gyms.activeGymId], [2, 'gym-1'], 'adding a gym does not switch to it');
+const second = gyms.gyms[1].id;
+run('set_gym_equipment', { gymId: second, exerciseId: 'lat-pulldown', configs: [{ loadType: 'pin-loaded', machineSetting: 'seat 3' }] });
+assert.equal(run('save_gym', { gymId: second, activate: true }).gymProfile.gyms[1].machines['lat-pulldown'].length, 1);
+refused('set_gym_equipment', { exerciseId: 'nope', configs: [] }, /Unknown exerciseId/);
+run('delete_gym', { gymId: second });
+refused('delete_gym', { gymId: 'gym-1' }, /last gym/);
+run('delete_custom_exercise', { exerciseId: custom.id });
+
+// Settings
+refused('update_settings', { sound: false, theme: 'neon' }, /theme/);
+assert.deepEqual([run('update_settings', { sound: false, theme: 'dark', bodyWeightKg: 79 }).theme, run('get_settings').sound], ['dark', false]);
+assert.ok(!('bodyWeightKg' in run('get_settings')));
+assert.equal(run('open_screen', { screen: 'history' }).screen, 'history');
+run('delete_workouts', { all: true });
+assert.equal(history().length, 0);
+app.createBackup();
+
+// A command whose answer was lost is reported again, not repeated
+const calls = [];
+let offline = true;
+globalThis.fetch = async (url, options) => {
+  calls.push([new URL(url).pathname, JSON.parse(options.body)]);
+  if (offline) throw new TypeError('offline');
+  return { ok: true, status: 200, json: async () => ({ ok: true }) };
+};
+const link = { address: 'https://demo.example', token: 't', resolved: [] };
+const command = { id: 'c1', action: 'log_workout', args: { plan, date: today }, source: 'Claude', ageMs: 0 };
+await assert.rejects(app.handleRemoteCommand(link, command));
+offline = false;
+await app.handleRemoteCommand(link, command);
+assert.equal(history().length, 1);
+assert.deepEqual(calls.at(-1), ['/api/commands/c1', { ok: true, result: { alreadyApplied: true } }]);
+await app.handleRemoteCommand(link, { id: 'c2', action: 'pause_workout', args: {}, source: 'Claude', ageMs: 0 });
+assert.deepEqual(calls.at(-1)[1], { ok: false, error: 'No workout is in progress.' });
+
+console.log(`AI command tests passed (${app.commandNames.length} commands)`);

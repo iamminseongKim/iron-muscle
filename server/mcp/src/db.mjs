@@ -43,6 +43,18 @@ create table if not exists drafts (
   payload_hash text not null,
   workout text not null
 ) strict;
+create table if not exists commands (
+  id text primary key,
+  user_id text not null references users(id) on delete cascade,
+  client_id text not null,
+  source text not null,
+  action text not null,
+  args text not null,
+  status text not null check (status in ('pending', 'done', 'failed', 'canceled')),
+  result text,
+  created_at integer not null
+) strict;
+create index if not exists commands_by_user on commands (user_id, status, created_at);
 create index if not exists drafts_by_user on drafts (user_id, created_at desc);
 create table if not exists oidc (
   model text not null,
@@ -112,7 +124,7 @@ export function loadSecrets(db) {
 }
 
 /** McpStore bound to one user. Every statement filters by that user's id. */
-export function createUserStore(db, userId) {
+export function createUserStore(db, userId, { commands, clientId, source } = {}) {
   const toDraft = row => ({
     id: row.id,
     createdAt: row.created_at,
@@ -145,6 +157,12 @@ export function createUserStore(db, userId) {
         return draft;
       });
     },
+
+    ...(commands ? {
+      runCommand: (action, args) => commands.run(userId, { clientId, source, action, args }),
+      getCommand: async id => commands.get(userId, id),
+      cancelCommand: async id => commands.cancel(userId, id),
+    } : {}),
 
     async listDrafts() {
       return db.prepare('select * from drafts where user_id = ? order by created_at desc limit 50').all(userId).map(toDraft);

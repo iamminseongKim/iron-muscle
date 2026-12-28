@@ -1,4 +1,4 @@
-import type { EquipmentType, LoadType, WeightUnit, WorkoutExercise, WorkoutSession, WorkoutSet } from '../types/workout';
+import type { EquipmentType, ExerciseGroupType, LoadType, WeightUnit, WorkoutExercise, WorkoutSession, WorkoutSet } from '../types/workout';
 import { calculateSessionReps, calculateSessionVolume, isAssistedExercise, KG_TO_LBS, convertWeight } from './calculations';
 import { resolveRecordedExercise } from './exerciseResolver';
 import { getTodayString } from './calendar';
@@ -56,6 +56,34 @@ export function repeatWorkout(source: WorkoutSession, options: { now?: Date; bod
 
 function localDate(now: Date) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function withoutGroup(exercise: WorkoutExercise): WorkoutExercise {
+  const { groupId, groupType, groupLabel, groupColor, ...rest } = exercise;
+  return rest;
+}
+
+export function linkWorkoutExercises(exercises: WorkoutExercise[], ids: string[], groupType: ExerciseGroupType, groupName: string): WorkoutExercise[] {
+  const groupId = `group-${crypto.randomUUID()}`;
+  const letter = String.fromCharCode(65 + new Set(exercises.map(ex => ex.groupId).filter(Boolean)).size);
+  const groupColor = groupType === 'superset' ? 'rgb(var(--accent-rgb))' : '#FF9500';
+  return dissolveSmallGroups(exercises.map(ex => {
+    const index = ids.indexOf(ex.id);
+    return index < 0 ? ex : { ...ex, groupId, groupType, groupLabel: `${groupName} ${letter}-${index + 1}`, groupColor };
+  }));
+}
+
+export function unlinkWorkoutExercise(exercises: WorkoutExercise[], id: string): WorkoutExercise[] {
+  return dissolveSmallGroups(exercises.map(ex => ex.id === id ? withoutGroup(ex) : ex));
+}
+
+export function removeWorkoutExercise(exercises: WorkoutExercise[], id: string): WorkoutExercise[] {
+  return dissolveSmallGroups(exercises.filter(ex => ex.id !== id));
+}
+
+/** One remaining member is not a group. */
+function dissolveSmallGroups(exercises: WorkoutExercise[]): WorkoutExercise[] {
+  return exercises.map(ex => ex.groupId && exercises.filter(other => other.groupId === ex.groupId).length < 2 ? withoutGroup(ex) : ex);
 }
 
 /** Group members are indivisible blocks, including legacy noncontiguous groups. */

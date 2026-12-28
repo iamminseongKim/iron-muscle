@@ -22,7 +22,8 @@ button.quiet{background:transparent;color:inherit}
 const SCOPE_LABELS = {
   'workouts:read': '운동 기록 읽기',
   'profile:read': '기구 정보와 저장한 루틴 읽기',
-  'routines:write': '운동 초안 보내기 (기존 기록은 바꾸지 않음)',
+  'routines:write': '운동 초안 보내기',
+  'app:control': '운동 시작·기록·중단, 기록 수정·삭제, 앱 설정 변경',
 };
 
 export const PAGE_HEADERS = {

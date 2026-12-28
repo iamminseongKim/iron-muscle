@@ -10,8 +10,10 @@ import {
 } from '../utils/aiRoutineImport';
 import { calculate1RM, KG_TO_LBS } from '../utils/calculations';
 import { matchesExerciseSearch } from '../utils/exerciseSearch';
+import { CONTROL_STATUS_TOOLS, CONTROL_TOOLS } from './control';
 import {
   MCP_PROTOCOL_VERSION,
+  type AppCommand,
   type JsonRpcErrorResponse,
   type JsonRpcRequest,
   type JsonRpcResponse,
@@ -196,7 +198,9 @@ const TOOL_SCOPES: Record<string, McpScope | null> = {
   list_routines: 'profile:read',
   get_workout_import_guide: null,
   queue_workout_draft: 'routines:write',
+  ...Object.fromEntries([...CONTROL_TOOLS, ...CONTROL_STATUS_TOOLS].map(tool => [tool.name, 'app:control' as const])),
 };
+const CONTROL_NAMES = new Set(CONTROL_TOOLS.map(tool => tool.name));
 
 const RESOURCE_SCOPES: Record<string, McpScope | null> = {
   'iron://workouts/recent': 'workouts:read',
@@ -210,7 +214,22 @@ function hasScope(context: McpContext, scope: McpScope | null | undefined): bool
 }
 
 function visibleTools(context: McpContext): McpToolDefinition[] {
-  return MCP_TOOLS.filter(tool => hasScope(context, TOOL_SCOPES[tool.name]) && !(context.omitActiveWorkout && tool.name === 'get_active_workout'));
+  const tools = context.store.runCommand ? [...MCP_TOOLS, ...CONTROL_TOOLS, ...CONTROL_STATUS_TOOLS] : MCP_TOOLS;
+  return tools.filter(tool => hasScope(context, TOOL_SCOPES[tool.name]));
+}
+
+function commandResult(command: AppCommand | null) {
+  if (!command) return textResult({ error: 'Command not found' }, true);
+  const { status, result, error, commandId, appOnline } = command;
+  if (status === 'done') return textResult(result ?? { ok: true });
+  if (status === 'failed') return textResult({ error }, true);
+  if (status !== 'pending') return textResult({ commandId, status });
+  return textResult({
+    commandId, status, appOnline,
+    message: appOnline
+      ? 'The app has not answered yet. Check get_command_status before trying again.'
+      : 'Iron Muscle is not open on the phone. This runs when the user opens the app within 2 hours. Tell the user, and do not send it again.',
+  });
 }
 
 /** When the stored copy was made, so a client can tell the user how current the answer is. */
@@ -280,7 +299,14 @@ function clampInt(value: unknown, fallback: number, min: number, max: number): n
 
 async function callTool(name: string, args: Record<string, unknown>, context: McpContext) {
   requireScope(context, TOOL_SCOPES[name]);
-  if (context.omitActiveWorkout && name === 'get_active_workout') throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32601 });
+  const { store } = context;
+  if (store.runCommand) {
+    // The phone holds the live workout; the synced copy never includes it.
+    if (CONTROL_NAMES.has(name) || name === 'get_active_workout') return commandResult(await store.runCommand(name, args));
+    const id = typeof args.commandId === 'string' ? args.commandId : '';
+    if (name === 'get_command_status' && store.getCommand) return commandResult(await store.getCommand(id));
+    if (name === 'cancel_command' && store.cancelCommand) return commandResult(await store.cancelCommand(id));
+  }
   if (name === 'get_workout_import_guide') return textResult(workoutImportGuide());
 
   const defaultLocale = context.defaultLocale || 'ko';

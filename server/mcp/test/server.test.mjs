@@ -12,7 +12,7 @@ import { firstRun } from '../src/setup.mjs';
 
 const REDIRECT = 'https://assistant.example/callback';
 const PASSWORD = 'correct horse battery';
-const ALL_SCOPES = 'workouts:read profile:read routines:write offline_access';
+const ALL_SCOPES = 'workouts:read profile:read routines:write app:control offline_access';
 let directory, databasePath, db, server, issuer;
 
 const backupFor = name => JSON.stringify({
@@ -30,7 +30,7 @@ async function listen(port = 0) {
   const chosen = probe.address().port;
   await new Promise(resolve => probe.close(resolve));
   issuer = `http://127.0.0.1:${chosen}`;
-  ({ server } = createApp({ db, issuer, maxUsers: 2 }));
+  ({ server } = createApp({ db, issuer, maxUsers: 2, answerMs: 1500 }));
   await new Promise(resolve => server.listen(chosen, '127.0.0.1', resolve));
 }
 
@@ -282,6 +282,59 @@ test('drafts reach the app and can be resolved only by their owner', async () =>
   assert.ok((await pending(phone)).includes(draftId));
   await api('POST', `drafts/${draftId}`, { token: phone.token, body: { status: 'accepted' } });
   assert.ok(!(await pending(phone)).includes(draftId));
+});
+
+test('commands reach only the owner’s phone and return its answer', async () => {
+  const [phone, other, ai, readOnly] = await Promise.all([appLogin('alice'), appLogin('bob'), signIn('alice'), signIn('alice', { scope: 'workouts:read offline_access' })]);
+  const own = await api('GET', 'status', { token: phone.token });
+  await api('PUT', 'backup', { token: phone.token, body: { baseRevision: own.backup.revision, backup: JSON.parse(backupFor('phone')) } });
+  const listen = who => api('GET', 'commands?wait=5', { token: who.token });
+
+  const [received, foreign, answered] = await Promise.all([
+    listen(phone).then(async ({ commands }) => {
+      await api('POST', `commands/${commands[0].id}`, { token: other.token, body: { ok: true, result: { forged: true } } });
+      await api('POST', `commands/${commands[0].id}`, { token: phone.token, body: { ok: true, result: { workout: 'started' } } });
+      return commands;
+    }),
+    api('GET', 'commands?wait=1', { token: other.token }),
+    new Promise(resolve => setTimeout(resolve, 200)).then(() => tool(ai.access_token, 'start_workout', { routineId: 'r1' })),
+  ]);
+  assert.equal(received.length, 1);
+  assert.deepEqual([received[0].action, received[0].args, received[0].source], ['start_workout', { routineId: 'r1' }, 'Test <Assistant>']);
+  assert.deepEqual(foreign.commands, []);
+  assert.equal(answered.workout, 'started');
+  assert.equal(db.prepare('select count(*) as count from commands').get().count, 0, 'a delivered answer is not kept');
+  assert.deepEqual((await api('GET', 'commands', { token: phone.token })).commands, [], 'answered commands are not repeated');
+
+  // A second device of the same account does not run commands meant for the phone.
+  const tablet = await appLogin('alice');
+  const waiting = await tool(ai.access_token, 'finish_workout');
+  assert.equal(waiting.status, 'pending');
+  assert.deepEqual((await api('GET', 'commands', { token: tablet.token })).commands, []);
+  assert.equal((await api('GET', 'commands', { token: phone.token })).commands.length, 1, 'kept until the phone returns');
+  assert.equal((await tool(ai.access_token, 'cancel_command', { commandId: waiting.commandId })).status, 'canceled');
+  assert.deepEqual((await api('GET', 'commands', { token: phone.token })).commands, []);
+
+  const failed = tool(ai.access_token, 'pause_workout');
+  const { commands: [command] } = await listen(phone);
+  await api('POST', `commands/${command.id}`, { token: phone.token, body: { ok: false, error: 'No workout is in progress.' } });
+  assert.deepEqual([(await failed).isError, (await failed).error], [true, 'No workout is in progress.']);
+
+  assert.equal((await tool(readOnly.access_token, 'start_workout')).error.code, -32003);
+  const names = (await (await mcp(readOnly.access_token, 'tools/list')).json()).result.tools.map(item => item.name);
+  assert.ok(names.includes('list_workouts') && !names.includes('delete_workouts'));
+});
+
+test('commands expire, and end with the connection', async () => {
+  const [phone, ai] = await Promise.all([appLogin('bob'), signIn('bob')]);
+  const old = await tool(ai.access_token, 'start_workout');
+  db.prepare('update commands set created_at = created_at - ? where id = ?').run(3 * 60 * 60 * 1000, old.commandId);
+  assert.equal((await tool(ai.access_token, 'get_command_status', { commandId: old.commandId })).status, 'expired');
+  await tool(ai.access_token, 'cancel_workout');
+  await api('DELETE', 'connections/assistant', { token: phone.token });
+  assert.deepEqual((await api('GET', 'commands', { token: phone.token })).commands, [], 'a disconnected AI app cannot act later');
+  revokeAccess(db, findUserByName(db, 'bob').id);
+  assert.match((await tool((await signIn('bob')).access_token, 'start_workout')).error.message, /No phone is connected/);
 });
 
 test('users can disconnect an AI app, sign out, and delete their data', async () => {

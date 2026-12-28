@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { handleMcpHttpRequest } from '../_generated/core.mjs';
 import { createApi } from './api.mjs';
+import { createCommands } from './commands.mjs';
 import { AccountError, authenticate, createLimiter, findLink, findUser, redeemLink } from './accounts.mjs';
 import { createUserStore } from './db.mjs';
 import { createProvider, MCP_SCOPES } from './oidc.mjs';
@@ -28,7 +29,7 @@ async function readBody(req, limit) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.1.0' }) {
+export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.1.0', answerMs }) {
   const mcpUrl = `${issuer}/mcp`;
   const metadataUrl = `${issuer}/.well-known/oauth-protected-resource/mcp`;
   const provider = createProvider({ db, issuer, mcpUrl });
@@ -65,7 +66,8 @@ export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.1.0' })
     return { allowed: allowed.every(Boolean), succeeded: () => loginLimits.pair.clear(pair) };
   }
 
-  const handleApi = createApi({ db, mcpUrl, serverVersion, readBody, sendJson, mayAttemptLogin });
+  const commands = createCommands(db, { answerMs });
+  const handleApi = createApi({ db, commands, mcpUrl, serverVersion, readBody, sendJson, mayAttemptLogin });
 
   async function handleMcp(req, res) {
     const body = req.method === 'POST' ? await readBody(req, MCP_LIMIT) : undefined;
@@ -75,11 +77,9 @@ export function createApp({ db, issuer, maxUsers = 5, serverVersion = '0.1.0' })
         const token = value && await provider.AccessToken.find(value);
         if (!token || token.aud !== mcpUrl || !findUser(db, token.accountId)) return null;
         return {
-          store: createUserStore(db, token.accountId),
+          store: createUserStore(db, token.accountId, { commands, clientId: token.clientId, source: (await provider.Client.find(token.clientId))?.clientName || 'AI' }),
           scopes: (token.scope || '').split(' '),
           serverVersion,
-          // The app uploads finished workouts, so an in-progress session would always be out of date.
-          omitActiveWorkout: true,
         };
       },
     });

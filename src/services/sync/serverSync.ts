@@ -64,9 +64,12 @@ export function normalizeAddress(input: string): string {
   return url.origin;
 }
 
-async function request<T>(address: string, path: string, options: { method?: string; token?: string; body?: unknown } = {}): Promise<T> {
+export async function request<T>(address: string, path: string, options: { method?: string; token?: string; body?: unknown; signal?: AbortSignal; timeoutMs?: number } = {}): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const abort = () => controller.abort();
+  const timer = setTimeout(abort, options.timeoutMs ?? TIMEOUT_MS);
+  options.signal?.addEventListener('abort', abort);
+  if (options.signal?.aborted) abort();
   try {
     let response: Response;
     let data: any;
@@ -85,7 +88,7 @@ async function request<T>(address: string, path: string, options: { method?: str
     if (!response.ok) throw new ServerError(data?.error || 'failed', response.status, data?.backup);
     if (!data) throw new ServerError('not_iron_muscle', response.status);
     return data as T;
-  } finally { clearTimeout(timer); }
+  } finally { clearTimeout(timer); options.signal?.removeEventListener('abort', abort); }
 }
 
 export async function checkServer(input: string): Promise<string> {
@@ -155,10 +158,10 @@ async function upload(replaceServerCopy: boolean) {
     const baseRevision = replaceServerCopy && link.conflict ? link.conflict.revision : link.revision;
     const saved = await request<ServerCopy>(link.address, 'backup', { method: 'PUT', token: link.token, body: { baseRevision, backup } });
     patch(link.token, { revision: saved.revision, uploaded, syncedAt: saved.updatedAt, problem: undefined, conflict: undefined });
-  } catch (error) { report(link.token, error); }
+  } catch (error) { reportServerProblem(link.token, error); }
 }
 
-function report(token: string, error: unknown) {
+export function reportServerProblem(token: string, error: unknown) {
   const { code, status, backup } = error instanceof ServerError ? error : new ServerError('failed');
   if (status === 401) patch(token, { problem: 'signed_out' });
   else if (code === 'conflict') patch(token, { problem: 'conflict', conflict: backup });
@@ -189,7 +192,7 @@ export async function loadStatus(): Promise<ServerStatus | null> {
     patch(link.token, { mcpUrl: status.mcpUrl, clients: status.clients });
     return status;
   } catch (error) {
-    if (error instanceof ServerError && error.status === 401) report(link.token, error);
+    if (error instanceof ServerError && error.status === 401) reportServerProblem(link.token, error);
     throw error;
   }
 }

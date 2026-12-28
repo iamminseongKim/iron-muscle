@@ -1,15 +1,15 @@
 # 🏋️‍♂️ 아이언 머슬 트래커 (IRON MUSCLE TRACKER)
-### 쇠와 땀, 묵묵한 성장의 여정 — 100% 로컬 독립형 운동 기록 어플리케이션
+### 쇠와 땀, 묵묵한 성장의 여정 — 로컬 우선 운동 기록 어플리케이션
 **[ iPhone · iPad · Android 로컬 전용 완벽 지원 ]**
 
 [![Mobile Build](https://github.com/iamminseongKim/iron-muscle/actions/workflows/build-mobile.yml/badge.svg)](https://github.com/iamminseongKim/iron-muscle/actions/workflows/build-mobile.yml)
 [![Release](https://img.shields.io/github/v/release/iamminseongKim/iron-muscle?color=FF2D55&logo=github)](https://github.com/iamminseongKim/iron-muscle/releases)
 ![iOS](https://img.shields.io/badge/iOS-iPhone%20%26%20iPad-000000?style=flat&logo=apple&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-APK%20Direct-3DDC84?style=flat&logo=android&logoColor=white)
-![Offline](https://img.shields.io/badge/Storage-100%25%20Local%20Offline-green?style=flat)
+![Offline](https://img.shields.io/badge/Storage-Local%20First-green?style=flat)
 
-> **🔒 100% 로컬 프라이버시 보장**:  
-> 기본적으로 모든 운동 데이터와 설정은 사용자의 기기 내부(로컬)에만 저장됩니다. MY의 ‘AI 연결’에서 직접 설치했거나 초대받은 서버를 연결한 경우에만 운동 기록 사본이 그 서버에 저장됩니다.
+> **🔒 로컬 우선 프라이버시**:  
+> 기본적으로 모든 운동 데이터와 설정은 사용자의 기기 내부(로컬)에만 저장됩니다. MY의 ‘AI 연결’에서 직접 설치했거나 초대받은 서버를 연결한 경우에만 운동 기록 사본이 그 서버에 저장됩니다. [AI 연결 알아보기](#-ai-연결-mcp)
 
 ---
 
@@ -112,6 +112,56 @@ npm run dev -- --host
 - 운동 일지를 ChatGPT, Claude, Gemini 등에 전달하여 피드백을 받을 수 있도록 정규화된 마크다운 표 생성.
 - AI 전용 4대 코칭 질문(점진적 과부하 달성도, 피로도, 좌우 밸런스, 다음 주차 추천 중량) 자동 포함.
 - 원터치 클립보드 복사 및 `.md` 파일 다운로드 지원.
+
+### 9. 🔗 AI 연결 (MCP)
+- Claude처럼 MCP를 지원하는 AI 앱에서 기록을 조회하고 운동 시작부터 기록, 수정, 완료까지 말로 할 수 있습니다. [자세히 보기](#-ai-연결-mcp)
+
+---
+
+## 🔗 AI 연결 (MCP)
+
+직접 설치한 서버를 앱에 연결하면 AI 앱이 Iron Muscle을 조작할 수 있습니다. 선택 기능이며, 연결하지 않으면 운동 기록을 어디에도 보내지 않습니다.
+
+> "지난주 기록 보고 오늘 가슴 운동 짜서 시작해줘"
+> "방금 세트 62.5kg 8회, RPE 8로 완료해줘"
+> "오늘은 여기까지. 운동 끝내줘"
+
+```mermaid
+flowchart LR
+  AI["AI 앱"] <-->|"MCP + OAuth 로그인"| Server["내 서버 + SQLite"]
+  Server <-->|"기록 사본, 명령과 결과"| App["Iron Muscle (원본)"]
+```
+
+### 연결 방법
+
+1. [서버 설치 안내](./server/mcp/README.md)에 따라 HTTPS 주소가 있는 서버에 설치합니다. DB는 자동으로 만들어집니다. 다른 사람의 서버에 초대받았다면 이 단계는 건너뜁니다.
+2. 앱의 **MY → AI 연결 → 내 서버 연결**에 주소를 입력하고 로그인합니다.
+3. 같은 화면의 **AI 앱에서 연결하는 방법**에 나온 MCP 서버 주소와 클라이언트 ID를 AI 앱의 커넥터 설정에 넣습니다.
+4. AI 앱에서 같은 계정으로 로그인하고 권한을 확인한 뒤 허용합니다.
+
+### AI가 할 수 있는 일
+
+| 영역 | 기능 |
+| :--- | :--- |
+| **조회** | 운동 기록, 성장 추이, 진행 중인 운동, 종목 검색, 루틴, 기구 정보 |
+| **운동 진행** | 시작(빈 운동·계획·루틴·이전 운동 반복), 일시정지, 재개, 완료, 취소 |
+| **세트** | 시작, 완료, 되돌리기, 추가, 수정, 삭제, 휴식 타이머 |
+| **종목** | 추가, 교체, 순서 변경, 묶기, 수정, 삭제 |
+| **지난 기록** | 직접 등록, 수정, 같은 날 기록 합치기, 삭제, 휴지통 복원과 비우기 |
+| **내 데이터** | 내 운동, 루틴, 헬스장과 기구 등록·수정·삭제 |
+| **앱** | 단위, 테마, 언어, 소리 등 설정, 체중 입력, 화면 이동 |
+
+건강 앱·알림 권한 허용, 파일 저장과 공유, 서버 로그인과 연결 해제는 앱에서 직접 해야 합니다.
+
+### 알아둘 점
+
+- **앱이 열려 있을 때 바로 실행됩니다.** 앱이 닫혀 있으면 명령이 서버에서 기다리다가 2시간 안에 앱을 열 때 실행됩니다. 그 뒤에는 만료됩니다.
+- **AI에 앱 조작을 허용하면 앱은 다시 확인하지 않습니다.** 실행한 내용은 앱에 알림으로 표시됩니다. 삭제한 운동·종목·세트는 30일 동안 휴지통에서 복원할 수 있지만 루틴, 내 운동, 헬스장 삭제와 기록 합치기는 되돌릴 수 없습니다.
+- **서버에는 사본이 저장됩니다.** 운동 기록과 메모, 내 운동, 루틴, 기구 정보가 저장되며 체중과 건강 앱 정보는 저장하지 않습니다. AI로 체중을 입력하면 그 값은 앱에 전달될 때까지 서버에 남습니다. 진행 중인 운동은 AI가 앱을 조작할 때 서버를 거칩니다.
+- **AI가 읽은 내용은 그 AI 서비스로 전달됩니다.** 서버 관리자도 저장된 사본을 볼 수 있습니다.
+- **MY → AI 연결**에서 AI 앱별 연결 해제와 서버 데이터 삭제를 할 수 있습니다.
+
+전체 도구와 서버 관리는 [서버 README](./server/mcp/README.md), 동작 방식은 [연결 설계 문서](./docs/mcp-connection-design.md)에 있습니다.
 
 ---
 

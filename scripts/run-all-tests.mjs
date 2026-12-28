@@ -41,6 +41,7 @@ const testFiles = [
   'test-mcp-http.mjs',
   'test-mcp-stdio.mjs',
   'test-server-sync.mjs',
+  'test-ai-commands.mjs',
 ];
 
 const startTime = Date.now();

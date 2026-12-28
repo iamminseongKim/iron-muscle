@@ -1,3 +1,4 @@
+import { buildCustomExercise } from '../../utils/customExercise';
 import { EQUIPMENT_OPTIONS } from '../../utils/equipment';
 import { t, displayMuscle } from '../../i18n';
 import React, { useState, useMemo } from 'react';
@@ -153,33 +154,7 @@ export const CreateCustomExerciseModal: React.FC<CreateCustomExerciseModalProps>
       return;
     }
     const customId = importReview ? `custom_${crypto.randomUUID()}` : `custom_${Date.now()}_${cleanName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'ex'}`;
-    const defaultPlane: Record<Category, MovementPlane> = {
-      legs: 'squat-pattern',
-      chest: 'flat-press',
-      back: 'horizontal-row',
-      shoulders: 'overhead-press',
-      arms: 'arm-isolation',
-      core: 'core',
-      fullbody: 'squat-pattern',
-    };
-
-    const newEx: Exercise = {
-      id: customId,
-      name: cleanName,
-      nameEn: nameEn.trim() || cleanName,
-      category,
-      categories: [category],
-      equipment,
-      loadType: equipment === 'smith' ? 'plate-loaded' : equipment === 'machine' ? loadType : equipment,
-      movementPlane: defaultPlane[category] || 'squat-pattern',
-      primaryMuscles: [...selectedMuscles],
-      secondaryMuscles: selectedSecondaryMuscles,
-      description: `${t('사용자 정의 커스텀 운동:')} ${cleanName}`,
-      instructions: [t('바른 자세와 통제된 템포로 안전하게 운동을 수행하세요.')],
-      tips: [t('목표 근육에 긴장을 유지하며 점진적 과부하를 적용하세요.')],
-      isPopular: true,
-      aliases: [cleanName.replace(/\s+/g, '')],
-    };
+    const newEx = buildCustomExercise({ id: customId, name: cleanName, nameEn, category, equipment, loadType, primaryMuscles: selectedMuscles, secondaryMuscles: selectedSecondaryMuscles });
 
     if (!saveCustomExercise(newEx) || !loadCustomExercises().some(item => item.id === newEx.id)) {
       if (importReview) setMessage('종목을 저장하지 못했습니다. 저장 공간이나 브라우저 저장 권한을 확인한 뒤 다시 시도해 주세요.');

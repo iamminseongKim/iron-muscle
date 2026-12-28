@@ -1,6 +1,7 @@
 import { useLanguage, getLanguage, t } from './i18n';
 import { refreshHealth } from './services/health/healthService';
 import { startServerSync } from './services/sync/serverSync';
+import { startRemoteControl } from './services/sync/remoteControl';
 import React, { useState, useEffect, useLayoutEffect, lazy, Suspense, memo, useCallback, useRef } from 'react';
 const MyPage = lazy(() => import('./components/profile/MyPage').then(module => ({ default: module.MyPage })));
 import { useKeyboardViewport } from './hooks/useKeyboardViewport';
@@ -18,7 +19,8 @@ import { WorkoutLogger as WorkoutLoggerComponent } from './components/workout/Wo
 const WorkoutLogger = memo(WorkoutLoggerComponent);
 const WorkoutHistoryView = lazy(() => import('./components/history/WorkoutHistoryView').then(module => ({default: module.WorkoutHistoryView})));
 const HistoryDashboard = lazy(() => import('./components/history/HistoryDashboard').then(module => ({default: module.HistoryDashboard})));
-import { loadActiveSession, saveActiveSession } from './utils/storage';
+import { loadActiveSession } from './utils/storage';
+import { APP_PREFERENCES_REQUEST, setWorkoutPaused, type AppPreferences } from './utils/workoutActions';
 import { WeightUnit } from './types/workout';
 
 export const App: React.FC = () => {
@@ -44,6 +46,7 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => startServerSync(), []);
+  useEffect(() => startRemoteControl(), []);
 
   useEffect(() => {
     const open = () => setActiveTab('workout');
@@ -151,16 +154,7 @@ export const App: React.FC = () => {
 
   const toggleWorkoutTimer = () => {
     const current = loadActiveSession();
-    if (!current) return;
-    const now = new Date();
-    if (current.pausedAt) {
-      const pausedSeconds = (current.pausedSeconds || 0) + Math.max(0, (now.getTime() - Date.parse(current.pausedAt)) / 1000);
-      saveActiveSession({ ...current, pausedAt: undefined, pausedSeconds });
-      setIsWorkoutTimerRunning(true);
-    } else {
-      saveActiveSession({ ...current, pausedAt: now.toISOString() });
-      setIsWorkoutTimerRunning(false);
-    }
+    if (current) setWorkoutPaused(!current.pausedAt);
   };
 
   // 기본 테마: 화이트 라이트 모드 (사용자 명시 요구: 테마는 하얀색이 기본이고 다크모드는 설정에서 전환)
@@ -185,6 +179,19 @@ export const App: React.FC = () => {
       return 'blue';
     }
   });
+
+  // Changes requested by a connected AI app
+  useEffect(() => {
+    const change = (event: Event) => {
+      const next = (event as CustomEvent<AppPreferences>).detail;
+      if (next.weightUnit) { setWeightUnit(next.weightUnit); try { localStorage.setItem('iron_weight_unit', next.weightUnit); } catch {} }
+      if (next.theme) setIsDark(next.theme === 'dark');
+      if (next.accent) setAccentTheme(next.accent);
+      if (next.screen) setActiveTab(next.screen);
+    };
+    window.addEventListener(APP_PREFERENCES_REQUEST, change);
+    return () => window.removeEventListener(APP_PREFERENCES_REQUEST, change);
+  }, []);
 
   useLayoutEffect(() => {
     const root = document.documentElement;

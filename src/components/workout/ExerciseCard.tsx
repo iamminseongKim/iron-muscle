@@ -15,7 +15,8 @@ import { ExerciseFeedbackPanel } from './ExerciseFeedbackPanel';
 import { QuickSetEditor } from './QuickSetEditor';
 import { BottomSheet } from '../common/BottomSheet';
 import { ListRow } from '../common/ListRow';
-import { getExerciseRecords, convertWeight, isAssistedExercise } from '../../utils/calculations';
+import { getExerciseRecords, isAssistedExercise } from '../../utils/calculations';
+import { changeExerciseUnit } from '../../utils/gymWorkout';
 const HumanMuscle3DViewer = lazy(() => import('../3d/HumanMuscle3DViewer').then(module => ({default: module.HumanMuscle3DViewer})));
 import { resolveRecordedExercise } from '../../utils/exerciseResolver';
 import { applyGymMachineConfig } from '../../utils/gymWorkout';
@@ -68,20 +69,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
   // 해당 종목만의 단위 토글 및 기존 세트 중량 스마트 자동 환산
   const handleToggleExerciseUnit = () => {
     const nextUnit: WeightUnit = currentUnit === 'kg' ? 'lbs' : 'kg';
-    const updatedSets = exerciseItem.sets.map((s) => ({
-      ...s,
-      weight: convertWeight(s.weight, currentUnit, nextUnit),
-      plannedWeight: s.plannedWeight === undefined ? undefined : convertWeight(s.plannedWeight, s.plannedWeightUnit || currentUnit, nextUnit),
-      plannedWeightUnit: s.plannedWeight === undefined ? s.plannedWeightUnit : nextUnit,
-      dropSegments: s.dropSegments?.map(segment => ({ ...segment, weight: convertWeight(segment.weight, currentUnit, nextUnit) })),
-      previousWeight: s.previousWeight !== undefined ? convertWeight(s.previousWeight, currentUnit, nextUnit) : undefined,
-    }));
-    onUpdate({
-      ...exerciseItem,
-      weightUnit: nextUnit,
-      weightIncrement: exerciseItem.weightIncrement === undefined ? undefined : convertWeight(exerciseItem.weightIncrement, currentUnit, nextUnit),
-      sets: updatedSets,
-    });
+    onUpdate(changeExerciseUnit(exerciseItem, currentUnit, nextUnit));
   };
   const [showActions, setShowActions] = useState(false);
   const [show3DViewer, setShow3DViewer] = useState(false);

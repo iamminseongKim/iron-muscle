@@ -24,6 +24,15 @@ export function convertExerciseSets(exercise: WorkoutExercise, targetUnit: Weigh
   }));
 }
 
+export function changeExerciseUnit(exercise: WorkoutExercise, from: WeightUnit, to: WeightUnit): WorkoutExercise {
+  return {
+    ...exercise,
+    weightUnit: to,
+    weightIncrement: exercise.weightIncrement === undefined ? undefined : convertWeight(exercise.weightIncrement, from, to),
+    sets: convertExerciseSets(exercise, to, from),
+  };
+}
+
 /** A completed set belongs to its recorded machine; start a separate exercise to switch. */
 export function applyGymMachineConfig(exercise: WorkoutExercise, config: GymMachineConfig, gymId: string, fallbackUnit: WeightUnit = 'kg'): WorkoutExercise {
   if (exercise.sets.some(set => set.completed)) return exercise;

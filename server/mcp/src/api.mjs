@@ -4,6 +4,7 @@ import { saveBackup, transaction } from './db.mjs';
 export const API_VERSION = 1;
 const LOGIN_LIMIT = 8 * 1024;
 const BACKUP_LIMIT = 12 * 1024 * 1024;
+const ANSWER_LIMIT = 900 * 1024;
 
 // Requests carry a token instead of cookies, so any app origin (web, Android, iOS) may call.
 const CORS = {
@@ -14,7 +15,7 @@ const CORS = {
 };
 
 /** API used by the Iron Muscle app. AI tokens are not accepted here, and device tokens are not accepted by /mcp. */
-export function createApi({ db, mcpUrl, serverVersion, readBody, sendJson, mayAttemptLogin }) {
+export function createApi({ db, commands, mcpUrl, serverVersion, readBody, sendJson, mayAttemptLogin }) {
   const summary = row => row && {
     revision: row.revision,
     updatedAt: new Date(row.updated_at).toISOString(),
@@ -104,7 +105,17 @@ export function createApi({ db, mcpUrl, serverVersion, readBody, sendJson, mayAt
         return reply(200, { ok: true });
       }
 
+      case 'GET commands': {
+        const wait = Number(new URL(req.url, mcpUrl).searchParams.get('wait'));
+        return reply(200, { commands: await commands.take(device, wait * 1000, stop => res.once('close', stop)) });
+      }
+
+      case 'POST commands/:id':
+        commands.answer(user.id, id, await json(ANSWER_LIMIT));
+        return reply(200, { ok: true });
+
       case 'DELETE connections/:id':
+        commands.cancelFrom(user.id, id);
         db.prepare("delete from oidc where account_id = ? and json_extract(payload, '$.clientId') = ?").run(user.id, id);
         return reply(200, status(user));
 
@@ -112,6 +123,7 @@ export function createApi({ db, mcpUrl, serverVersion, readBody, sendJson, mayAt
         transaction(db, () => {
           db.prepare('delete from backups where user_id = ?').run(user.id);
           db.prepare('delete from drafts where user_id = ?').run(user.id);
+          db.prepare('delete from commands where user_id = ?').run(user.id);
           db.prepare('delete from devices where user_id = ?').run(user.id);
           db.prepare('delete from oidc where account_id = ?').run(user.id);
         });

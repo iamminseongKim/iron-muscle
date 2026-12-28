@@ -71,16 +71,28 @@ export interface McpStore {
   loadBackup(): Promise<WorkoutBackup>;
   queueDraft(draft: WorkoutDraftRecord): Promise<WorkoutDraftRecord>;
   listDrafts?(): Promise<WorkoutDraftRecord[]>;
+  /** Relays a command to the user's app. Absent when no app can be reached; the control tools are then hidden. */
+  runCommand?(action: string, args: Record<string, unknown>): Promise<AppCommand>;
+  getCommand?(id: string): Promise<AppCommand | null>;
+  cancelCommand?(id: string): Promise<AppCommand | null>;
 }
 
-export type McpScope = 'workouts:read' | 'profile:read' | 'routines:write';
+export interface AppCommand {
+  commandId: string;
+  action: string;
+  status: 'pending' | 'done' | 'failed' | 'canceled' | 'expired';
+  /** Whether the app was listening when this was answered. */
+  appOnline: boolean;
+  result?: unknown;
+  error?: string;
+}
+
+export type McpScope = 'workouts:read' | 'profile:read' | 'routines:write' | 'app:control';
 
 export interface McpContext {
   store: McpStore;
   /** Scopes granted to the caller. Omit only for trusted owner access (local stdio, single-user token). */
   scopes?: readonly string[];
-  /** Hides get_active_workout when the store holds a synced copy that cannot reflect a live session. */
-  omitActiveWorkout?: boolean;
   defaultLocale?: Language;
   serverName?: string;
   serverVersion?: string;

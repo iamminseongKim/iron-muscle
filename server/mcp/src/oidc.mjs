@@ -3,7 +3,7 @@ import { findUser } from './accounts.mjs';
 import { loadSecrets, sha256 } from './db.mjs';
 import { errorPage } from './pages.mjs';
 
-export const MCP_SCOPES = ['workouts:read', 'profile:read', 'routines:write'];
+export const MCP_SCOPES = ['workouts:read', 'profile:read', 'routines:write', 'app:control'];
 
 // The id of these models is the bearer value itself, so only its hash may reach the disk.
 const SECRET_ID_MODELS = new Set(['AccessToken', 'AuthorizationCode', 'RefreshToken', 'Session']);
