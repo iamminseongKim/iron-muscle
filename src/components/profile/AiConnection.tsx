@@ -5,6 +5,7 @@ import {
   AiConnection as Connection, checkServer, deleteServerData, disconnectAi, loadServerLink, loadStatus, ServerError, signIn, SyncProblem, SYNC_CHANGE, syncNow, unlinkServer,
 } from '../../services/sync/serverSync';
 import { copyText } from '../../utils/clipboard';
+import { connectionGuide } from '../../utils/connectionGuide';
 import { BottomSheet } from '../common/BottomSheet';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { showToast } from '../common/Toast';
@@ -101,10 +102,15 @@ export function AiConnection() {
                 if (!loadServerLink()?.problem) showToast(t('동기화했습니다.'), 'success');
               })}>{t(busy ? '처리 중...' : '지금 동기화')}</button>}
 
+        {link.problem !== 'signed_out' && <div className="space-y-2 border-t border-line-subtle pt-4">
+          <button type="button" className={`${quiet} flex w-full items-center justify-center gap-2`} onClick={() => void copy(connectionGuide(link))}><Copy size={16} aria-hidden="true" />{t('AI 앱 연결 방법 복사')}</button>
+          <p className="text-xs leading-relaxed text-ink-secondary">{t('순서대로 따라 하거나, AI 앱 대화창에 붙여넣고 안내를 받으세요. 비밀번호는 들어 있지 않습니다.')}</p>
+        </div>}
         {link.problem !== 'signed_out' && <details className="border-t border-line-subtle pt-2">
           <summary className="min-h-[44px] cursor-pointer py-3 text-sm font-semibold">{t('AI 앱에서 연결하는 방법')}</summary>
           <div className="space-y-4 pb-2">
             <p className="text-sm leading-relaxed text-ink-secondary">{t('AI 앱의 커넥터 설정에 아래 주소와 클라이언트 ID를 넣고 같은 계정으로 로그인하세요.')}</p>
+            <p className="text-sm leading-relaxed text-ink-secondary">{t('목록에 없는 AI 앱은 서버 관리자가 먼저 등록해야 합니다.')}</p>
             {copyRow(t('MCP 서버 주소'), link.mcpUrl)}
             <p className="text-sm leading-relaxed text-ink-secondary">{t('앱이 열려 있을 때 AI 앱의 요청이 바로 실행됩니다. 닫혀 있으면 2시간 안에 앱을 열 때 실행됩니다.')}</p>
             {link.clients.map(client => copyRow(`${client.name} ${t('클라이언트 ID')}`, client.id))}

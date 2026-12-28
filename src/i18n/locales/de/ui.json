@@ -1253,5 +1253,19 @@
   "휴지통 비우기": "Papierkorb geleert",
   "진행 중인 운동이 없습니다.": "Kein laufendes Training.",
   "운동 초안 보내기": "Trainingsentwürfe senden",
-  "운동 시작·기록·중단, 기록 수정·삭제, 앱 설정 변경": "Trainings starten, aufzeichnen und beenden, Einträge ändern oder löschen und App-Einstellungen ändern"
+  "운동 시작·기록·중단, 기록 수정·삭제, 앱 설정 변경": "Trainings starten, aufzeichnen und beenden, Einträge ändern oder löschen und App-Einstellungen ändern",
+  "AI 앱 연결 방법 복사": "Anleitung für KI-Apps kopieren",
+  "순서대로 따라 하거나, AI 앱 대화창에 붙여넣고 안내를 받으세요. 비밀번호는 들어 있지 않습니다.": "Folge den Schritten oder füge sie in den Chat deiner KI-App ein, um dich anleiten zu lassen. Dein Passwort ist nicht enthalten.",
+  "목록에 없는 AI 앱은 서버 관리자가 먼저 등록해야 합니다.": "Hier nicht aufgeführte KI-Apps muss der Server-Admin zuerst registrieren.",
+  "Iron Muscle을 AI 앱에 연결하는 방법": "So verbindest du Iron Muscle mit einer KI-App",
+  "AI 앱 설정에서 커넥터 또는 MCP 서버를 추가합니다.": "Füge in den Einstellungen der KI-App einen Connector oder MCP-Server hinzu.",
+  "아래 값을 입력합니다. 앱에 없는 항목은 건너뜁니다.": "Gib die folgenden Werte ein. Überspringe Felder, die es in der App nicht gibt.",
+  "이름": "Name",
+  "인증 방식": "Authentifizierung",
+  "클라이언트 비밀값: 서버 관리자에게 따로 받지 않았다면 비워 둡니다.": "Client-Secret: leer lassen, außer du hast vom Server-Admin eines erhalten.",
+  "Iron Muscle 서버에 로그인할 때 쓰는 계정으로 로그인하고 권한을 허용합니다.": "Melde dich mit deinem Iron-Muscle-Serverkonto an und erlaube den Zugriff.",
+  "Iron Muscle을 열어 둔 채 AI에게 “Iron Muscle에서 빈 운동 시작해줘”라고 말해 확인합니다.": "Lass Iron Muscle geöffnet und teste es, indem du der KI sagst: „Starte ein leeres Training in Iron Muscle.“",
+  "위 클라이언트 ID에 이름이 없는 AI 앱은 먼저 서버에 등록해야 합니다. AI 앱의 커넥터 설정에 나오는 콜백(리디렉션) 주소를 서버 관리자에게 보내고 클라이언트 ID를 받으세요.": "Wenn oben keine Client-ID für deine KI-App steht, muss sie zuerst auf dem Server registriert werden. Sende die Callback-URL (Weiterleitung) aus den Connector-Einstellungen der KI-App an den Server-Admin, um eine Client-ID zu erhalten.",
+  "서버 관리자용 등록 명령": "Registrierungsbefehl für den Server-Admin",
+  "막히면 이 글을 AI 앱 대화창에 붙여넣고, 쓰는 앱에 맞게 한 단계씩 안내해 달라고 하세요.": "Wenn du nicht weiterkommst, füge diesen Text in den Chat der KI-App ein und bitte sie, dich Schritt für Schritt für deine App anzuleiten."
 }

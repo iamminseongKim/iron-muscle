@@ -1253,5 +1253,19 @@
   "휴지통 비우기": "Papelera vaciada",
   "진행 중인 운동이 없습니다.": "No hay ningún entrenamiento en curso.",
   "운동 초안 보내기": "Enviar borradores de entrenamiento",
-  "운동 시작·기록·중단, 기록 수정·삭제, 앱 설정 변경": "Iniciar, registrar y detener entrenamientos, editar o eliminar registros y cambiar los ajustes de la app"
+  "운동 시작·기록·중단, 기록 수정·삭제, 앱 설정 변경": "Iniciar, registrar y detener entrenamientos, editar o eliminar registros y cambiar los ajustes de la app",
+  "AI 앱 연결 방법 복사": "Copiar pasos para conectar la app de IA",
+  "순서대로 따라 하거나, AI 앱 대화창에 붙여넣고 안내를 받으세요. 비밀번호는 들어 있지 않습니다.": "Sigue los pasos o pégalos en el chat de tu app de IA para que te guíe. No incluye tu contraseña.",
+  "목록에 없는 AI 앱은 서버 관리자가 먼저 등록해야 합니다.": "El administrador del servidor debe registrar antes las apps de IA que no aparecen aquí.",
+  "Iron Muscle을 AI 앱에 연결하는 방법": "Cómo conectar Iron Muscle a una app de IA",
+  "AI 앱 설정에서 커넥터 또는 MCP 서버를 추가합니다.": "En los ajustes de la app de IA, añade un conector o servidor MCP.",
+  "아래 값을 입력합니다. 앱에 없는 항목은 건너뜁니다.": "Introduce estos valores. Omite los campos que la app no tenga.",
+  "이름": "Nombre",
+  "인증 방식": "Autenticación",
+  "클라이언트 비밀값: 서버 관리자에게 따로 받지 않았다면 비워 둡니다.": "Secreto de cliente: déjalo vacío salvo que el administrador del servidor te haya dado uno.",
+  "Iron Muscle 서버에 로그인할 때 쓰는 계정으로 로그인하고 권한을 허용합니다.": "Inicia sesión con tu cuenta del servidor Iron Muscle y permite el acceso.",
+  "Iron Muscle을 열어 둔 채 AI에게 “Iron Muscle에서 빈 운동 시작해줘”라고 말해 확인합니다.": "Deja Iron Muscle abierto y pruébalo diciéndole a la IA: «Inicia un entrenamiento vacío en Iron Muscle».",
+  "위 클라이언트 ID에 이름이 없는 AI 앱은 먼저 서버에 등록해야 합니다. AI 앱의 커넥터 설정에 나오는 콜백(리디렉션) 주소를 서버 관리자에게 보내고 클라이언트 ID를 받으세요.": "Si tu app de IA no tiene un ID de cliente arriba, primero hay que registrarla en el servidor. Envía al administrador la URL de retorno (redirección) que muestra la app en los ajustes del conector y pídele un ID de cliente.",
+  "서버 관리자용 등록 명령": "Comando de registro para el administrador del servidor",
+  "막히면 이 글을 AI 앱 대화창에 붙여넣고, 쓰는 앱에 맞게 한 단계씩 안내해 달라고 하세요.": "Si te atascas, pega este texto en el chat de la app de IA y pídele que te guíe paso a paso para la app que usas."
 }

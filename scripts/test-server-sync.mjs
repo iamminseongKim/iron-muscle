@@ -161,4 +161,16 @@ await sync.deleteServerData();
 assert.equal(sync.loadServerLink(), null);
 assert.ok(localStorage.getItem('iron_workout_sessions_v1'), 'records on this device stay');
 
+// The copied setup guide has what an AI app needs and no secrets, in every language
+const guideBuild = await build({ stdin: { contents: "export { connectionGuide } from './src/utils/connectionGuide'; export { setLanguage } from './src/i18n';", resolveDir: process.cwd() }, bundle: true, write: false, platform: 'node', format: 'esm', define: { 'import.meta.env': '{}' } });
+const { connectionGuide, setLanguage } = await import(`data:text/javascript;base64,${Buffer.from(guideBuild.outputFiles[0].text).toString('base64')}`);
+const guideLink = { mcpUrl: 'https://demo.example/mcp', clients: [{ id: 'client-1', name: 'Claude' }], token: 'secret-token', username: 'alice' };
+for (const language of ['ko', 'en', 'ja', 'zh-CN', 'zh-TW', 'es', 'fr', 'de']) {
+  setLanguage(language);
+  const guide = connectionGuide(guideLink);
+  assert.ok(guide.includes('https://demo.example/mcp') && guide.includes('(Claude): client-1'), language);
+  assert.ok(!/secret-token|alice/.test(guide), language);
+  if (language !== 'ko') assert.doesNotMatch(guide, /[가-힣]/, language);
+}
+
 console.log('Server link, upload, conflict, offline, and draft tests passed');
