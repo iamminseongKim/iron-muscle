@@ -17,6 +17,7 @@ import { deleteRoutine, loadRoutines, recipeFromSession, saveRoutine, sessionFro
 import { mergeDaySessions } from '../../utils/sessionMerge';
 import { deleteCustomExercise, loadActiveSession, loadCustomExercises, loadSavedSessions, saveCustomExercise, saveSessions } from '../../utils/storage';
 import { APP_PREFERENCES_REQUEST, finishActiveWorkout, REST_TIMER_REQUEST, setWorkoutPaused, startSession, type AppPreferences, type RestTimerRequest } from '../../utils/workoutActions';
+import { afterSet } from '../../utils/workoutGroups';
 import { linkWorkoutExercises, removeWorkoutExercise, reorderWorkoutExercise, repeatWorkout, replaceWorkoutExercise, unlinkWorkoutExercise } from '../../utils/workoutFlow';
 import { saveManualWeight } from '../health/healthStore';
 
@@ -165,9 +166,10 @@ function writeHistory(change: (sessions: WorkoutSession[]) => WorkoutSession[]) 
 const showRestTimer = (detail: RestTimerRequest | null) => window.dispatchEvent(new CustomEvent(REST_TIMER_REQUEST, { detail }));
 function openRestTimer(session: WorkoutSession, setId: string, seconds?: number) {
   const { exercise, set } = findSet(session, setId);
+  const next = afterSet(session, exercise.id, setId);
   showRestTimer({
     exerciseName: displayExercise(resolveRecordedExercise(exercise)), exerciseId: exercise.id, setId, setNumber: set.setNumber,
-    isLastSetOfExercise: exercise.sets.every(item => item.completed), initialSeconds: seconds ?? set.plannedRestSeconds ?? 90,
+    isLastSetOfExercise: next.kind === 'rest' && next.last, initialSeconds: seconds ?? set.plannedRestSeconds ?? 90,
     initialElapsedSeconds: seconds === undefined && set.completedAt ? Math.max(0, (Date.now() - Date.parse(set.completedAt)) / 1000) : 0,
   });
 }
@@ -242,6 +244,8 @@ const COMMANDS: Record<string, Command> = {
     ready(session, exercise, set, true);
     const done = { ...completeWorkoutSet(patchSet({ ...set, provenance: set.provenance ?? 'recorded' }, args), at), completionPausedSeconds: session.pausedSeconds || 0 };
     const result = commit(withSet(session, set.id, () => done), 'active');
+    const next = afterSet(active(), exercise.id, set.id);
+    if (next.kind === 'next') { showRestTimer(null); return { ...result, nextInRound: { exerciseItemId: next.exerciseId, setId: next.setId } }; }
     if (args.startRestTimer !== false) openRestTimer(active(), set.id);
     return result;
   } },

@@ -63,14 +63,14 @@ function withoutGroup(exercise: WorkoutExercise): WorkoutExercise {
   return rest;
 }
 
+/** Groups exercises in workout order and moves them next to each other. */
 export function linkWorkoutExercises(exercises: WorkoutExercise[], ids: string[], groupType: ExerciseGroupType, groupName: string): WorkoutExercise[] {
   const groupId = `group-${crypto.randomUUID()}`;
-  const letter = String.fromCharCode(65 + new Set(exercises.map(ex => ex.groupId).filter(Boolean)).size);
+  const used = new Set(exercises.filter(ex => !ids.includes(ex.id)).map(ex => ex.groupLabel?.match(/([A-Z])-\d+$/)?.[1]));
+  const letter = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find(value => !used.has(value)) || 'Z';
   const groupColor = groupType === 'superset' ? 'rgb(var(--accent-rgb))' : '#FF9500';
-  return dissolveSmallGroups(exercises.map(ex => {
-    const index = ids.indexOf(ex.id);
-    return index < 0 ? ex : { ...ex, groupId, groupType, groupLabel: `${groupName} ${letter}-${index + 1}`, groupColor };
-  }));
+  return dissolveSmallGroups(exerciseBlocks(exercises.map(ex => ids.includes(ex.id)
+    ? { ...ex, groupId, groupType, groupLabel: `${groupName} ${letter}-1`, groupColor } : ex)).flat());
 }
 
 export function unlinkWorkoutExercise(exercises: WorkoutExercise[], id: string): WorkoutExercise[] {
@@ -81,9 +81,14 @@ export function removeWorkoutExercise(exercises: WorkoutExercise[], id: string):
   return dissolveSmallGroups(exercises.filter(ex => ex.id !== id));
 }
 
-/** One remaining member is not a group. */
+/** One remaining member is not a group. The others are numbered again so no position is missing. */
 function dissolveSmallGroups(exercises: WorkoutExercise[]): WorkoutExercise[] {
-  return exercises.map(ex => ex.groupId && exercises.filter(other => other.groupId === ex.groupId).length < 2 ? withoutGroup(ex) : ex);
+  return exercises.map(ex => {
+    if (!ex.groupId) return ex;
+    const members = exercises.filter(other => other.groupId === ex.groupId);
+    if (members.length < 2) return withoutGroup(ex);
+    return ex.groupLabel ? { ...ex, groupLabel: ex.groupLabel.replace(/-\d+$/, `-${members.indexOf(ex) + 1}`) } : ex;
+  });
 }
 
 /** Group members are indivisible blocks, including legacy noncontiguous groups. */

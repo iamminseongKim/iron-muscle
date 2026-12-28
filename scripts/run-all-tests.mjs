@@ -13,6 +13,7 @@ const testFiles = [
   'test-app-updates.mjs',
   'test-data-integrity.mjs',
   'test-workout-flow.mjs',
+  'test-workout-groups.mjs',
   'test-clipboard.mjs',
   'test-session-completion.mjs',
   'test-exercise-discovery.mjs',

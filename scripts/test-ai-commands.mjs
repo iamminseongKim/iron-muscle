@@ -86,6 +86,12 @@ run('reorder_exercise', { exerciseItemId: squat.id, targetExerciseItemId: bench.
 assert.equal(active().exercises[0].id, squat.id);
 run('group_exercises', { exerciseItemIds: [bench.id, pulldown.id], groupType: 'superset' });
 assert.equal(active().exercises.filter(item => item.groupId).length, 2);
+// Within a round the partner is next, without a rest timer
+const groupedBench = active().exercises.find(item => item.id === bench.id).sets.find(item => !item.completed);
+const partnerDue = run('complete_set', { setId: groupedBench.id });
+assert.equal(events.at(-1)[1], null);
+assert.equal(partnerDue.nextInRound.exerciseItemId, pulldown.id);
+run('undo_set', { setId: groupedBench.id });
 run('ungroup_exercise', { exerciseItemId: bench.id });
 assert.equal(active().exercises.filter(item => item.groupId).length, 0, 'a group of one is dissolved');
 run('add_sets', { exerciseItemId: pulldown.id, sets: [{ reps: 12 }, {}] });

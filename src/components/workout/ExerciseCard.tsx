@@ -32,7 +32,7 @@ interface ExerciseCardProps {
   onStartSet?: (setId: string) => void;
   onCancelSetStart?: (setId: string) => void;
   getSetProgress?: (setId: string) => SetProgress;
-  onTriggerRestTimer: (exerciseName: string, setId: string, setNumber: number, isLastSetOfExercise: boolean) => void;
+  onSetCompleted: (setId: string) => void;
   onOpenRpeGuide: () => void;
   onOpenGroupModal?: () => void;
   onUnlinkGroup?: () => void;
@@ -53,7 +53,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
   onStartSet,
   onCancelSetStart,
   getSetProgress,
-  onTriggerRestTimer,
+  onSetCompleted,
   onOpenRpeGuide,
   onOpenGroupModal,
   onUnlinkGroup,
@@ -684,10 +684,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
             previousSet={exerciseItem.sets[idx - 1]}
             progress={getSetProgress?.(set.id)}
             onCancelStart={onCancelSetStart ? () => onCancelSetStart(set.id) : undefined}
-            onCompleteToggle={(comp, setId, setNum) => {
-              if (comp) onTriggerRestTimer(exerciseName, setId, setNum,
-                idx === exerciseItem.sets.length - 1 || exerciseItem.sets.every(s => s.id === setId || s.completed));
-            }}
+            onCompleteToggle={(completed, setId) => { if (completed) onSetCompleted(setId); }}
             onOpenRpeGuide={onOpenRpeGuide}
           />
         ))}

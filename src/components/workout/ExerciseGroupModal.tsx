@@ -35,11 +35,12 @@ export const ExerciseGroupModal: React.FC<ExerciseGroupModalProps> = ({
   const isAlreadyGrouped = Boolean(currentExercise.groupId);
 
   const toggleSelectTarget = (targetId: string) => {
-    if (selectedTargetIds.includes(targetId)) {
-      setSelectedTargetIds(selectedTargetIds.filter((id) => id !== targetId));
-    } else {
-      setSelectedTargetIds([...selectedTargetIds, targetId]);
-    }
+    // Choosing one member of a group chooses the whole group, so the others are not left behind.
+    const groupId = otherExercises.find((e) => e.id === targetId)?.groupId;
+    const ids = groupId ? otherExercises.filter((e) => e.groupId === groupId).map((e) => e.id) : [targetId];
+    setSelectedTargetIds((previous) => previous.includes(targetId)
+      ? previous.filter((id) => !ids.includes(id))
+      : [...previous, ...ids]);
   };
 
   const handleApply = () => {

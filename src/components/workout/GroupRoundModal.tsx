@@ -1,19 +1,22 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { Check, ChevronRight, Flame, Play, X, Zap } from 'lucide-react';
-import { FailureType, WorkoutExercise, WorkoutSet } from '../../types/workout';
+import { FailureType, WorkoutExercise } from '../../types/workout';
 import { displayExercise, t } from '../../i18n';
 import { resolveRecordedExercise } from '../../utils/exerciseResolver';
-import { completeWorkoutSet } from '../../utils/adaptiveTraining';
+import { isAssistedExercise } from '../../utils/calculations';
+import { currentRound, type GroupRound, type RoundItem, type RoundSurvey } from '../../utils/workoutGroups';
 import { RpeSlider } from './RpeSlider';
-import { soundManager } from '../../utils/audio';
 
 interface GroupRoundModalProps {
-  isOpen: boolean;
-  groupExercises: WorkoutExercise[];
+  rounds: GroupRound[];
+  askSurvey: boolean;
   onClose: () => void;
-  onSaveRound: (updates: Array<{ exerciseId: string; sets: WorkoutSet[] }>) => void;
-  onTriggerRest?: (exerciseName: string, setId: string, setNumber: number, isLastRound: boolean, exerciseId: string) => void;
+  onComplete: (round: number, values: Record<string, { weight: number; reps: number }>, survey: RoundSurvey | null, startedAt: Date) => void;
 }
+
+/** "슈퍼세트 A-1" names one member; the group is "슈퍼세트 A". */
+export const groupTitle = (exercise: WorkoutExercise): string => exercise.groupLabel?.replace(/-\d+$/, '') ||
+  t(exercise.groupType === 'superset' ? '슈퍼세트' : exercise.groupType === 'compound' ? '컴파운드세트' : '자이언트세트');
 
 const FAILURE_OPTIONS: Array<{ code: FailureType; label: string }> = [
   { code: 'NONE', label: '실패 없음' },
@@ -22,130 +25,50 @@ const FAILURE_OPTIONS: Array<{ code: FailureType; label: string }> = [
   { code: 'OTHER', label: '기타' },
 ];
 
-export const GroupRoundModal: React.FC<GroupRoundModalProps> = ({
-  isOpen,
-  groupExercises,
-  onClose,
-  onSaveRound,
-  onTriggerRest,
-}) => {
-  const totalRounds = useMemo(
-    () => Math.max(1, ...groupExercises.map((ex) => ex.sets.length)),
-    [groupExercises]
-  );
-
-  // 첫 미완료 라운드를 기본 라운드로 설정
-  const initialRound = useMemo(() => {
-    for (let r = 0; r < totalRounds; r++) {
-      const hasIncomplete = groupExercises.some((ex) => ex.sets[r] && !ex.sets[r].completed);
-      if (hasIncomplete) return r;
-    }
-    return Math.max(0, totalRounds - 1);
-  }, [groupExercises, totalRounds]);
-
-  const [roundIndex, setRoundIndex] = useState<number>(initialRound);
+/** Shows the current round only. The parent closes it on completion and opens it again after the rest. */
+export const GroupRoundModal: React.FC<GroupRoundModalProps> = ({ rounds, askSurvey, onClose, onComplete }) => {
+  const [startedAt] = useState(() => new Date());
   const [step, setStep] = useState<'perform' | 'survey'>('perform');
-
-  // 라운드 내 각 종목의 무게/횟수 임시 편집 상태
-  const [draftValues, setDraftValues] = useState<Record<string, { weight: number; reps: number }>>({});
-
-  // 라운드 설문 상태 (RPE, 자극 감도, 실패 유형, 메모)
+  const [drafts, setDrafts] = useState<Record<string, { weight?: string; reps?: string }>>({});
   const [roundRpe, setRoundRpe] = useState<number | null>(null);
   const [stimulusFeedback, setStimulusFeedback] = useState<number | undefined>(undefined);
   const [failureType, setFailureType] = useState<FailureType>('NONE');
   const [roundComment, setRoundComment] = useState<string>('');
 
-  if (!isOpen || groupExercises.length === 0) return null;
+  const round = currentRound(rounds);
+  if (!round) return null;
 
-  const first = groupExercises[0];
+  const first = round.items[0].exercise;
   const isSuperset = first.groupType === 'superset';
-  const groupTitle =
-    first.groupLabel ||
-    (isSuperset ? t('슈퍼세트') : first.groupType === 'compound' ? t('컴파운드세트') : t('자이언트세트'));
+  const title = groupTitle(first);
+  const isLastRound = !rounds.some(item => item !== round && item.items.some(entry => !entry.set.completed));
 
-  const getDraft = (ex: WorkoutExercise, set: WorkoutSet) =>
-    draftValues[ex.id] ?? { weight: set.weight, reps: set.reps };
+  const assisted = (exercise: WorkoutExercise) => isAssistedExercise(resolveRecordedExercise(exercise));
+  const draftOf = ({ exercise, set }: RoundItem) => ({
+    // A weight carried over from another machine must be entered again.
+    weight: drafts[set.id]?.weight ?? (set.weightNeedsConfirmation ? '' : String(assisted(exercise) ? Math.abs(set.weight) : set.weight)),
+    reps: drafts[set.id]?.reps ?? String(set.reps),
+  });
+  const updateDraft = (setId: string, patch: { weight?: string; reps?: string }) =>
+    setDrafts(previous => ({ ...previous, [setId]: { ...previous[setId], ...patch } }));
+  const open = round.items.filter(item => !item.set.completed);
+  const valid = open.every(item => {
+    const { weight, reps } = draftOf(item);
+    return weight.trim() !== '' && Math.abs(Number(weight)) <= 2000 && /^\d{1,4}$/.test(reps) && Number(reps) <= 1000;
+  });
 
-  const updateDraft = (exId: string, set: WorkoutSet, patch: Partial<{ weight: number; reps: number }>) => {
-    setDraftValues((prev) => ({
-      ...prev,
-      [exId]: { ...(prev[exId] ?? { weight: set.weight, reps: set.reps }), ...patch },
-    }));
-  };
-
-  const resetSurveyForNextRound = () => {
-    setDraftValues({});
-    setRoundRpe(null);
-    setStimulusFeedback(undefined);
-    setFailureType('NONE');
-    setRoundComment('');
-  };
-
-  const commitRound = (includeSurvey: boolean) => {
-    const now = new Date();
-    const updates = groupExercises.map((ex) => {
-      const targetSet = ex.sets[roundIndex];
-      if (!targetSet) return { exerciseId: ex.id, sets: ex.sets };
-
-      const draft = getDraft(ex, targetSet);
-      const nextSet: WorkoutSet = completeWorkoutSet(
-        {
-          ...targetSet,
-          weight: draft.weight,
-          reps: draft.reps,
-          weightNeedsConfirmation: false,
-          ...(includeSurvey
-            ? {
-                rpe: roundRpe,
-                rpeSource: 'recorded',
-                stimulusFeedback,
-                failureType,
-                comment: roundComment.trim() ? roundComment.trim() : targetSet.comment,
-                commentSource: roundComment.trim() ? 'recorded' : targetSet.commentSource,
-              }
-            : {}),
-        },
-        now
-      );
-
-      return {
-        exerciseId: ex.id,
-        sets: ex.sets.map((s, idx) => (idx === roundIndex ? nextSet : s)),
-      };
-    });
-
-    onSaveRound(updates);
-    soundManager.playSuccessSound();
-
-    const isLastRound = roundIndex >= totalRounds - 1;
-    const lastEx = groupExercises[groupExercises.length - 1];
-    const lastSet = lastEx.sets[roundIndex];
-
-    if (isLastRound) {
-      onClose();
-      return;
-    }
-
-    if (onTriggerRest && lastSet) {
-      onTriggerRest(
-        groupTitle,
-        lastSet.id,
-        roundIndex + 1,
-        isLastRound,
-        lastEx.id
-      );
-    }
-
-    resetSurveyForNextRound();
-    setRoundIndex((prev) => Math.min(totalRounds - 1, prev + 1));
-    setStep('perform');
-  };
+  const commitRound = (includeSurvey: boolean) => onComplete(round.number, Object.fromEntries(open.map(item => {
+    const { weight, reps } = draftOf(item);
+    const value = Number(weight);
+    return [item.set.id, { weight: assisted(item.exercise) ? -Math.abs(value) : value, reps: Number(reps) }];
+  })), includeSurvey ? { rpe: roundRpe, stimulusFeedback, failureType, comment: roundComment } : null, startedAt);
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={groupTitle}
+      aria-label={title}
+      data-group-round
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -168,9 +91,9 @@ export const GroupRoundModal: React.FC<GroupRoundModalProps> = ({
               {isSuperset ? <Zap size={14} /> : <Flame size={14} />}
             </span>
             <div className="min-w-0">
-              <h2 className="text-[16px] font-extrabold text-ink-primary truncate">{groupTitle}</h2>
+              <h2 className="text-[16px] font-extrabold text-ink-primary truncate">{title}</h2>
               <p className="tds-num text-xs font-bold text-accent">
-                {t('라운드')} {roundIndex + 1} / {totalRounds}
+                {t('라운드')} {round.number} / {rounds[rounds.length - 1].number}
               </p>
             </div>
           </div>
@@ -188,12 +111,11 @@ export const GroupRoundModal: React.FC<GroupRoundModalProps> = ({
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 min-h-0">
           {step === 'perform' ? (
             <div className="space-y-3">
-              {groupExercises.map((ex, idx) => {
-                const set = ex.sets[roundIndex];
+              {round.items.map((item, idx) => {
+                const { exercise: ex, set } = item;
                 const base = resolveRecordedExercise(ex);
                 const unit = ex.weightUnit || 'kg';
-                if (!set) return null;
-                const draft = getDraft(ex, set);
+                const draft = draftOf(item);
 
                 return (
                   <div
@@ -219,16 +141,15 @@ export const GroupRoundModal: React.FC<GroupRoundModalProps> = ({
 
                     <div className="grid grid-cols-2 gap-2.5">
                       <label className="block text-[11px] font-semibold text-ink-secondary">
-                        {t('무게')} ({unit})
+                        {assisted(ex) ? t('보조 무게') : t('무게')} ({unit})
                         <input
                           type="number"
                           inputMode="decimal"
-                          step="0.5"
+                          step="any"
+                          disabled={set.completed}
                           value={draft.weight}
-                          onChange={(e) =>
-                            updateDraft(ex.id, set, { weight: Number(e.target.value) || 0 })
-                          }
-                          className="tds-num mt-1 w-full h-10 px-3 rounded-[12px] bg-surface-elevated border border-line-subtle text-sm font-bold text-ink-primary outline-none focus:border-accent"
+                          onChange={(e) => updateDraft(set.id, { weight: e.target.value })}
+                          className="tds-num mt-1 w-full h-10 px-3 rounded-[12px] disabled:opacity-60 bg-surface-elevated border border-line-subtle text-sm font-bold text-ink-primary outline-none focus:border-accent"
                         />
                       </label>
                       <label className="block text-[11px] font-semibold text-ink-secondary">
@@ -238,13 +159,10 @@ export const GroupRoundModal: React.FC<GroupRoundModalProps> = ({
                           inputMode="numeric"
                           min="0"
                           step="1"
+                          disabled={set.completed}
                           value={draft.reps}
-                          onChange={(e) =>
-                            updateDraft(ex.id, set, {
-                              reps: Math.max(0, Math.floor(Number(e.target.value) || 0)),
-                            })
-                          }
-                          className="tds-num mt-1 w-full h-10 px-3 rounded-[12px] bg-surface-elevated border border-line-subtle text-sm font-bold text-ink-primary outline-none focus:border-accent"
+                          onChange={(e) => updateDraft(set.id, { reps: e.target.value })}
+                          className="tds-num mt-1 w-full h-10 px-3 rounded-[12px] disabled:opacity-60 bg-surface-elevated border border-line-subtle text-sm font-bold text-ink-primary outline-none focus:border-accent"
                         />
                       </label>
                     </div>
@@ -255,7 +173,7 @@ export const GroupRoundModal: React.FC<GroupRoundModalProps> = ({
           ) : (
             <div className="space-y-4">
               <p className="text-xs text-ink-secondary leading-relaxed">
-                {t('다음 라운드 전에 컨디션과 자극을 기록하세요.')}
+                {t('이번 라운드의 컨디션과 자극을 기록하세요.')}
               </p>
 
               {/* RPE 슬라이더 */}
@@ -331,11 +249,12 @@ export const GroupRoundModal: React.FC<GroupRoundModalProps> = ({
           {step === 'perform' ? (
             <button
               type="button"
-              onClick={() => setStep('survey')}
-              className="tds-pressable w-full min-h-[50px] rounded-[16px] bg-accent text-white font-bold text-[15px] flex items-center justify-center gap-1.5 shadow-[0_6px_18px_rgb(var(--accent-rgb)/0.24)]"
+              disabled={!valid}
+              onClick={() => askSurvey ? setStep('survey') : commitRound(false)}
+              className="disabled:opacity-40 tds-pressable w-full min-h-[50px] rounded-[16px] bg-accent text-white font-bold text-[15px] flex items-center justify-center gap-1.5 shadow-[0_6px_18px_rgb(var(--accent-rgb)/0.24)]"
             >
               <Play size={16} />
-              <span>{t('라운드 완료 및 설문')}</span>
+              <span>{t(askSurvey ? '라운드 완료 및 설문' : '라운드 완료')}</span>
               <ChevronRight size={16} />
             </button>
           ) : (
@@ -347,9 +266,7 @@ export const GroupRoundModal: React.FC<GroupRoundModalProps> = ({
               >
                 <Check size={17} />
                 <span>
-                  {roundIndex >= totalRounds - 1
-                    ? t('저장하고 라운드 마침')
-                    : t('저장하고 다음 라운드로')}
+                  {t(isLastRound ? '저장하고 라운드 마침' : '저장하고 휴식하기')}
                 </span>
               </button>
               <button
@@ -357,7 +274,7 @@ export const GroupRoundModal: React.FC<GroupRoundModalProps> = ({
                 onClick={() => commitRound(false)}
                 className="tds-pressable w-full min-h-[40px] text-xs font-semibold text-ink-secondary hover:text-ink-primary"
               >
-                {t('건너뛰고 다음 라운드로')}
+                {t('설문 건너뛰기')}
               </button>
             </>
           )}

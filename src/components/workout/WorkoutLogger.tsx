@@ -26,13 +26,14 @@ import { getRestAfterSets, startWorkoutSet, recordSetRevision, getSetProgress, c
 import { suggestNextSet } from '../../utils/adaptiveAnalysis';
 import { loadAdaptiveSettings, ADAPTIVE_SETTINGS_CHANGE } from '../../utils/adaptiveSettings';
 import { ExerciseGroupModal } from './ExerciseGroupModal';
-import { GroupRoundModal } from './GroupRoundModal';
+import { GroupRoundModal, groupTitle } from './GroupRoundModal';
 import { HoldToCompleteButton } from './HoldToCompleteButton';
 import { RepeatWorkoutPanel } from './RepeatWorkoutPanel';
 import { AiRoutineImportPanel } from './AiRoutineImportPanel';
 import { DraftInbox } from './DraftInbox';
 import { WorkoutCompleteSummary } from './WorkoutCompleteSummary';
 import { ReorderExercisesModal } from './ReorderExercisesModal';
+import { afterSet, completeRound, currentRound, groupRounds, type RoundSurvey } from '../../utils/workoutGroups';
 import { finishActiveWorkout, REST_TIMER_REQUEST, WORKOUT_FINISHED, type FinishedWorkout, type RestTimerRequest } from '../../utils/workoutActions';
 import { linkWorkoutExercises, unlinkWorkoutExercise, removeWorkoutExercise, repeatWorkout, moveWorkoutExercise, reorderWorkoutExercise, replaceWorkoutExercise } from '../../utils/workoutFlow';
 import { calculateSessionVolume, calculateSessionReps, calculateAverageRPE, convertWeight } from '../../utils/calculations';
@@ -113,6 +114,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     setNumber: number;
     exerciseId: string;
     isLastSetOfExercise: boolean;
+    roundGroupId?: string;
     runId: number;
     initialSeconds: number;
     initialElapsedSeconds: number;
@@ -464,51 +466,70 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
   };
 
   // 종목 묶기 (슈퍼세트/컴파운드세트)
+  const saveGrouping = (change: (exercises: WorkoutExercise[]) => WorkoutExercise[]) => {
+    const latest = loadActiveSession();
+    if (!latest) return;
+    try { saveWithRecovery({ ...latest, durationSeconds: getLatestDuration(), exercises: change(latest.exercises) }, 'active'); }
+    catch (error) { showToast(t((error as Error).message), 'error'); }
+  };
   const handleLinkExercises = (exerciseIds: string[], groupType: ExerciseGroupType) => {
-    if (!session) return;
     const groupName = groupType === 'superset' ? t('슈퍼세트') : groupType === 'compound' ? t('컴파운드세트') : t('자이언트세트');
-    const updatedExercises = linkWorkoutExercises(session.exercises, exerciseIds, groupType, groupName);
+    saveGrouping(exercises => linkWorkoutExercises(exercises, exerciseIds, groupType, groupName));
+  };
+  const handleUnlinkExercise = (exerciseId: string) => saveGrouping(exercises => unlinkWorkoutExercise(exercises, exerciseId));
 
-    const updated = {
-      ...session,
-      durationSeconds: getLatestDuration(),
-      exercises: updatedExercises,
-    };
-    setSession(updated);
-    saveActiveSession(updated);
+  const showExercise = (exerciseId: string) => {
+    setCollapsedExerciseIds(previous => { const next = new Set(previous); next.delete(exerciseId); return next; });
+    requestAnimationFrame(() => document.getElementById(`exercise-${exerciseId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
 
-  const handleUnlinkExercise = (exerciseId: string) => {
-    if (!session) return;
-    const target = session.exercises.find((e) => e.id === exerciseId);
-    if (!target || !target.groupId) return;
-    const updatedExercises = unlinkWorkoutExercise(session.exercises, exerciseId);
-
-    const updated = {
-      ...session,
-      durationSeconds: getLatestDuration(),
-      exercises: updatedExercises,
-    };
-    setSession(updated);
-    saveActiveSession(updated);
-  };
-
-  const handleTriggerRestTimer = (exerciseName: string, setId: string, setNumber: number, isLastSetOfExercise: boolean, exerciseId: string) => {
-    setRestTimerState({
+  /** Within a round the next exercise follows without rest. `roundGroupId` reopens the round screen after the rest. */
+  const handleSetCompleted = (exerciseId: string, setId: string, roundGroupId?: string) => {
+    const latest = loadActiveSession();
+    const exercise = latest?.exercises.find(item => item.id === exerciseId);
+    const set = exercise?.sets.find(item => item.id === setId);
+    if (!latest || !exercise || !set) return;
+    const next = afterSet(latest, exerciseId, setId);
+    if (next.kind === 'none') return;
+    if (next.kind === 'next') {
+      setRestTimerState(previous => ({ ...previous, isOpen: false }));
+      const partner = latest.exercises.find(item => item.id === next.exerciseId)!;
+      showToast(`${t('다음 종목')}: ${displayExercise(resolveRecordedExercise(partner))}`, 'info');
+      showExercise(partner.id);
+      return;
+    }
+    setRestTimerState(previous => ({
       isOpen: true,
-      exerciseName,
+      exerciseName: roundGroupId ? groupTitle(exercise) : displayExercise(resolveRecordedExercise(exercise)),
       setId,
-      setNumber,
-      isLastSetOfExercise,
+      setNumber: set.setNumber,
+      isLastSetOfExercise: next.last,
       exerciseId,
-      runId: restTimerState.runId + 1,
-      initialElapsedSeconds: Math.max(0, (Date.now() - Date.parse(loadActiveSession()?.exercises.find(e => e.id === exerciseId)?.sets.find(s => s.id === setId)?.completedAt || new Date().toISOString())) / 1000),
-      initialSeconds: loadActiveSession()?.exercises.find(e => e.id === exerciseId)?.sets.find(s => s.id === setId)?.plannedRestSeconds ?? 90,
-    });
+      runId: previous.runId + 1,
+      roundGroupId: next.last ? undefined : roundGroupId,
+      initialElapsedSeconds: Math.max(0, (Date.now() - Date.parse(set.completedAt || new Date().toISOString())) / 1000),
+      initialSeconds: set.plannedRestSeconds ?? 90,
+    }));
+  };
+
+  const handleCompleteRound = (groupId: string, round: number, values: Record<string, { weight: number; reps: number }>, survey: RoundSurvey | null, startedAt: Date) => {
+    const latest = loadActiveSession();
+    if (!latest) return;
+    try {
+      const done = completeRound(latest, groupId, round, values, survey, startedAt);
+      // Close first: the rest timer and the round screen are never open together.
+      setRoundRunnerGroupId(null);
+      if (!done) return;
+      saveWithRecovery({ ...done.session, durationSeconds: getLatestDuration() }, 'active');
+      soundManager.playSuccessSound();
+      handleSetCompleted(done.exerciseId, done.setId, groupId);
+    } catch (error) { showToast(t((error as Error).message), 'error'); }
   };
 
   const handleSaveRestTimeToSet = (_timerElapsedSeconds: number) => {
     setRestTimerState(prev => ({ ...prev, isOpen: false }));
+    const groupId = restTimerState.roundGroupId;
+    if (groupId && currentRound(groupRounds(loadActiveSession()?.exercises || [], groupId))) setRoundRunnerGroupId(groupId);
   };
 
   const startSetNow = (exerciseId: string, setId: string) => {
@@ -814,7 +835,8 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
   const restAfterSets = getRestAfterSets(session);
   const sessionSets = session.exercises.flatMap(exercise => exercise.sets);
   const restExerciseIndex = session.exercises.findIndex(item => item.id === restTimerState.exerciseId);
-  const nextRestExercise = restExerciseIndex >= 0 ? session.exercises[restExerciseIndex + 1] : undefined;
+  const restGroupId = session.exercises[restExerciseIndex]?.groupId;
+  const nextRestExercise = restExerciseIndex >= 0 ? session.exercises.slice(restExerciseIndex + 1).find(item => !restGroupId || item.groupId !== restGroupId) : undefined;
   const completedSetCount = sessionSets.filter(set => set.completed).length;
 
   return (
@@ -939,11 +961,14 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
               onStartSet={setId => handleStartSet(item.id, setId)}
               getSetProgress={setId => getSetProgress(session, item.id, setId)}
               onCancelSetStart={setId => { const latest = loadActiveSession(); if (latest) saveWithRecovery(cancelWorkoutSetStart(latest, item.id, setId), 'active'); }}
-              onTriggerRestTimer={(exName, setId, setNum, last) => handleTriggerRestTimer(exName, setId, setNum, last, item.id)}
+              onSetCompleted={setId => handleSetCompleted(item.id, setId)}
               onOpenRpeGuide={() => setIsRpeGuideOpen(true)}
               onOpenGroupModal={() => setGroupModalTarget(item)}
               onUnlinkGroup={() => handleUnlinkExercise(item.id)}
-              onOpenRoundRunner={item.groupId ? () => setRoundRunnerGroupId(item.groupId || null) : undefined}
+              onOpenRoundRunner={item.groupId && currentRound(groupRounds(session.exercises, item.groupId)) ? () => {
+                setRestTimerState(previous => ({ ...previous, isOpen: false }));
+                setRoundRunnerGroupId(item.groupId!);
+              } : undefined}
               onReplace={() => {
                 setReplacingExerciseItem(item);
                 setIsAddModalOpen(true);
@@ -984,10 +1009,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
         nextExerciseName={nextRestExercise ? displayExercise(resolveRecordedExercise(nextRestExercise)) : undefined}
         onNextExercise={() => {
           if (!nextRestExercise) { setIsAddModalOpen(true); return; }
-          setCollapsedExerciseIds(previous => {
-            const next = new Set(previous); next.delete(nextRestExercise.id); return next;
-          });
-          requestAnimationFrame(() => document.getElementById(`exercise-${nextRestExercise.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+          showExercise(nextRestExercise.id);
         }}
         isOpen={restTimerState.isOpen}
         initialSeconds={restTimerState.initialSeconds}
@@ -1070,30 +1092,11 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
 
       {roundRunnerGroupId && (
         <GroupRoundModal
-          isOpen={Boolean(roundRunnerGroupId)}
-          groupExercises={session.exercises.filter((ex) => ex.groupId === roundRunnerGroupId)}
+          key={roundRunnerGroupId}
+          rounds={groupRounds(session.exercises, roundRunnerGroupId)}
+          askSurvey={loadAdaptiveSettings().feedback}
           onClose={() => setRoundRunnerGroupId(null)}
-          onSaveRound={(updates) => {
-            const latest = loadActiveSession();
-            if (!latest) return;
-            const updateMap = new Map(updates.map((u) => [u.exerciseId, u.sets]));
-            const nextExercises = latest.exercises.map((ex) =>
-              updateMap.has(ex.id) ? { ...ex, sets: updateMap.get(ex.id)! } : ex
-            );
-            const updated: WorkoutSession = {
-              ...latest,
-              durationSeconds: getLatestDuration(),
-              exercises: nextExercises,
-            };
-            try {
-              saveWithRecovery(updated, 'active');
-            } catch (error) {
-              showToast(t((error as Error).message), 'error');
-            }
-          }}
-          onTriggerRest={(exName, setId, setNum, last, exId) =>
-            handleTriggerRestTimer(exName, setId, setNum, last, exId)
-          }
+          onComplete={(round, values, survey, startedAt) => handleCompleteRound(roundRunnerGroupId, round, values, survey, startedAt)}
         />
       )}
 

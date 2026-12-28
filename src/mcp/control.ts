@@ -72,7 +72,7 @@ export const CONTROL_TOOLS: McpToolDefinition[] = [
   tool('change', 'pause_workout', 'Pause the workout clock. The app shows its lock screen until the workout resumes.'),
   tool('change', 'resume_workout', 'Resume a paused workout.'),
   tool('change', 'start_set', 'Mark a set as started. It must be the next incomplete set of its exercise.', { setId }, ['setId']),
-  tool('change', 'complete_set', 'Mark a set as completed, optionally recording what was performed, and start the rest timer.', { setId, ...setFields, startRestTimer: flag('Default true.') }, ['setId']),
+  tool('change', 'complete_set', 'Mark a set as completed, optionally recording what was performed, and start the rest timer. In a group the timer starts after the last exercise of the round; before that the result has nextInRound.', { setId, ...setFields, startRestTimer: flag('Default true.') }, ['setId']),
   tool('change', 'undo_set', 'Return a started or completed set to not started.', { setId }, ['setId']),
   tool('change', 'replace_exercise', 'Replace the remaining sets of an exercise in the current workout with another exercise. Completed sets stay with the original.', {
     exerciseItemId, exerciseId: string('Catalog exercise id.'), equipmentType: oneOf(EQUIPMENT, 'Equipment.'), loadType: oneOf(LOAD, 'Load type.'), weightUnit: oneOf(['kg', 'lbs'], 'Unit.'), reason: string('Reason.'),
@@ -92,7 +92,7 @@ export const CONTROL_TOOLS: McpToolDefinition[] = [
   }, ['exerciseItemId']),
   tool('delete', 'remove_exercise', 'Remove an exercise from a workout. It stays in the trash for 30 days.', { workoutId, exerciseItemId }, ['exerciseItemId']),
   tool('change', 'reorder_exercise', 'Move an exercise before or after another one. Grouped exercises move together.', { workoutId, exerciseItemId, targetExerciseItemId: string('Exercise to move next to.'), placement: oneOf(['before', 'after'], 'Default before.') }, ['exerciseItemId', 'targetExerciseItemId']),
-  tool('change', 'group_exercises', 'Link two or more exercises as a superset, compound set, or giant set.', { workoutId, exerciseItemIds: list({ type: 'string' }, 'exercises[].id values in order.'), groupType: oneOf(['superset', 'compound', 'giant'], 'Group type.') }, ['exerciseItemIds', 'groupType']),
+  tool('change', 'group_exercises', 'Link two or more exercises as a superset, compound set, or giant set.', { workoutId, exerciseItemIds: list({ type: 'string' }, 'exercises[].id values. They are grouped in workout order and moved next to each other.'), groupType: oneOf(['superset', 'compound', 'giant'], 'Group type.') }, ['exerciseItemIds', 'groupType']),
   tool('change', 'ungroup_exercise', 'Take an exercise out of its group.', { workoutId, exerciseItemId }, ['exerciseItemId']),
   tool('change', 'add_sets', 'Add sets to an exercise. Missing values follow its last set. In a finished workout the sets are recorded as completed.', { workoutId, exerciseItemId, sets: list({ type: 'object', properties: setFields }, 'One object per set.') }, ['exerciseItemId', 'sets']),
   tool('change', 'update_set', 'Change recorded or planned values of a set without changing whether it is completed. Send null to clear a field.', { workoutId, setId, ...setFields }, ['setId']),

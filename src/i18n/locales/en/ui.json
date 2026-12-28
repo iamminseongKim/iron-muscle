@@ -1112,10 +1112,7 @@
   "라운드 진행": "Run Rounds",
   "라운드": "Round",
   "라운드 완료 및 설문": "Finish Round & Log Feedback",
-  "저장하고 다음 라운드로": "Save & Next Round",
-  "건너뛰고 다음 라운드로": "Skip & Next Round",
   "저장하고 라운드 마침": "Save & Finish Rounds",
-  "다음 라운드 전에 컨디션과 자극을 기록하세요.": "Log your RPE and muscle stimulus before the next round.",
   "이전 종목이 아직 완료되지 않았습니다.": "Previous exercise is not finished yet.",
   "이 종목을 먼저 시작할까요?": "Start this exercise first?",
   "계속 시작": "Start Anyway",
@@ -1267,5 +1264,10 @@
   "Iron Muscle을 열어 둔 채 AI에게 “Iron Muscle에서 빈 운동 시작해줘”라고 말해 확인합니다.": "Keep Iron Muscle open and test it by telling the AI: “Start an empty workout in Iron Muscle.”",
   "위 클라이언트 ID에 이름이 없는 AI 앱은 먼저 서버에 등록해야 합니다. AI 앱의 커넥터 설정에 나오는 콜백(리디렉션) 주소를 서버 관리자에게 보내고 클라이언트 ID를 받으세요.": "If your AI app has no client ID above, it must first be registered on the server. Send the callback (redirect) URL shown in the AI app’s connector settings to the server admin, who will give you a client ID.",
   "서버 관리자용 등록 명령": "Registration command for the server admin",
-  "막히면 이 글을 AI 앱 대화창에 붙여넣고, 쓰는 앱에 맞게 한 단계씩 안내해 달라고 하세요.": "If you get stuck, paste this into the AI app’s chat and ask it to guide you step by step for the app you use."
+  "막히면 이 글을 AI 앱 대화창에 붙여넣고, 쓰는 앱에 맞게 한 단계씩 안내해 달라고 하세요.": "If you get stuck, paste this into the AI app’s chat and ask it to guide you step by step for the app you use.",
+  "다음 종목": "Next exercise",
+  "라운드 완료": "Complete round",
+  "저장하고 휴식하기": "Save & rest",
+  "설문 건너뛰기": "Skip survey",
+  "이번 라운드의 컨디션과 자극을 기록하세요.": "Log how this round felt."
 }
