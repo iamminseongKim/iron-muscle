@@ -78,7 +78,7 @@ iron-muscle/
 │   └── index.css               # Tailwind CSS 및 모바일 WebView 최적화 스타일
 ├── capacitor.config.ts         # Capacitor 앱 ID, 웹 디렉토리 및 플러그인 설정
 ├── package.json
-├── tailwind.config.js
+├── config/                      # Tailwind, PostCSS, Vite용 TypeScript 설정
 └── tsconfig.json
 ```
 

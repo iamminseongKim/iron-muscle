@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 
 export default defineConfig({
   base: './',
+  css: { postcss: 'config' },
   plugins: [react(), {
     name: 'compact-offline-assets',
     closeBundle() {

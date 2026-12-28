@@ -4,6 +4,8 @@ logs
 
 node_modules
 .vite/
+# Written by scripts/release-notes.mjs for each release
+/release-notes.md
 dist
 dist-ssr
 server/mcp/_generated/
