@@ -281,7 +281,7 @@ export function sessionFromImportedWorkout(draft: ImportedWorkout, catalog: Exer
     const item = catalog.find(item => item.id === row.exerciseId);
     if (!item) throw new Error('모든 종목을 선택하세요.');
     const equipmentType = row.equipmentType || item.equipment;
-    const loadType = row.loadType || item.loadType || (equipmentType === 'machine' || equipmentType === 'smith' ? 'plate-loaded' : undefined);
+    const loadType = row.loadType || item.loadType || (equipmentType === 'machine' || equipmentType === 'smith' ? 'plate-loaded' : equipmentType === 'cable' ? 'cable' : undefined);
     return {
       id: crypto.randomUUID(), exerciseId: item.id, exerciseName: item.name, equipmentType, executionMode: row.executionMode, loadType, notes: row.notes,
       weightUnit: row.weightUnit, machineConfigId: row.machineConfigId, machineBrand: row.machineBrand, machineSetting: row.machineSetting, weightIncrement: row.weightIncrement,
