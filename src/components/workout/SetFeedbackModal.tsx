@@ -39,6 +39,7 @@ export function SetFeedbackModal({ set, unit, onUpdate, onConfirm, onClose }: {
       ? Math.max(6, Math.min(10, 10 - set.targetRir))
       : undefined;
   const hasTarget = derivedTargetRpe !== undefined;
+  const canUseTargetButtons = hasTarget && derivedTargetRpe > 6 && derivedTargetRpe < 10;
   const [editingNumbers, setEditingNumbers] = useState(false);
 
   const performedTempo = set.tempoSource === 'recorded' ? set.tempo : set.plannedTempo ?? set.tempo;
@@ -136,18 +137,18 @@ export function SetFeedbackModal({ set, unit, onUpdate, onConfirm, onClose }: {
             </p>
           )}
 
-          {/* Adaptive RPE section: Option B when target exists, Option A when free workout */}
+          {/* Adaptive RPE section: 3-button Option B when 6 < target < 10, else Option A (zero duplicate RPE labels) */}
           <section className="space-y-2" aria-label={t('실제 RPE')}>
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-sm font-bold">
-                {t(hasTarget ? '목표 대비 어땠나요?' : '체감 강도 (RPE)')}
+                {t(canUseTargetButtons ? '목표 대비 어땠나요?' : '체감 강도 (RPE)')}
               </h4>
               <span className={`text-xs font-extrabold ${actualRpe === null ? 'text-ink-secondary' : 'text-accent'}`}>
                 {actualRpe === null ? t('미기록') : `RPE ${actualRpe}`}
               </span>
             </div>
 
-            {hasTarget ? (
+            {canUseTargetButtons ? (
               <div className="grid grid-cols-3 gap-2" data-feedback-mode="target">
                 {[
                   { label: '여유 있음', value: easyRpe, sub: `RPE ${easyRpe}` },
@@ -182,6 +183,7 @@ export function SetFeedbackModal({ set, unit, onUpdate, onConfirm, onClose }: {
                 {[6, 7, 8, 9, 10].map(val => {
                   const exact = actualRpe === val;
                   const near = actualRpe !== null && Math.floor(actualRpe) === val;
+                  const isTarget = hasTarget && Math.round(derivedTargetRpe!) === val;
                   return (
                     <button
                       key={val}
@@ -193,6 +195,8 @@ export function SetFeedbackModal({ set, unit, onUpdate, onConfirm, onClose }: {
                           ? 'bg-accent text-white border-accent'
                           : near
                           ? 'bg-accent/15 border-accent/50 text-ink-primary'
+                          : isTarget
+                          ? 'bg-accent/10 border-accent/40 text-ink-primary'
                           : 'bg-surface-base border-line-subtle text-ink-primary'
                       }`}
                     >
@@ -203,36 +207,38 @@ export function SetFeedbackModal({ set, unit, onUpdate, onConfirm, onClose }: {
               </div>
             )}
 
-            {actualRpe !== null && (
-              <div className="flex items-center justify-between gap-2 pt-0.5">
-                <span className="text-xs text-ink-secondary truncate">{t(RPE_DESC[actualRpe] || '')}</span>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    disabled={actualRpe <= 6}
-                    onClick={() => stepRpe(-0.5)}
-                    className="min-h-[34px] px-2.5 rounded-lg border border-line-subtle bg-surface-muted text-xs font-bold disabled:opacity-40"
-                  >
-                    -0.5
-                  </button>
-                  <button
-                    type="button"
-                    disabled={actualRpe >= 10}
-                    onClick={() => stepRpe(0.5)}
-                    className="min-h-[34px] px-2.5 rounded-lg border border-line-subtle bg-surface-muted text-xs font-bold disabled:opacity-40"
-                  >
-                    +0.5
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => updateRpe(null)}
-                    className="min-h-[34px] px-2 rounded-lg text-xs text-ink-secondary"
-                  >
-                    {t('지우기')}
-                  </button>
-                </div>
+            {/* Fixed-height helper row to prevent any layout jump when selecting/clearing RPE */}
+            <div className="flex min-h-[36px] items-center justify-between gap-2 pt-0.5">
+              <span className="text-xs text-ink-secondary truncate">
+                {actualRpe !== null ? t(RPE_DESC[actualRpe] || '') : t('버튼을 눌러 선택하세요')}
+              </span>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  disabled={actualRpe === null || actualRpe <= 6}
+                  onClick={() => stepRpe(-0.5)}
+                  className="min-h-[34px] px-2.5 rounded-lg border border-line-subtle bg-surface-muted text-xs font-bold disabled:opacity-35"
+                >
+                  -0.5
+                </button>
+                <button
+                  type="button"
+                  disabled={actualRpe === null || actualRpe >= 10}
+                  onClick={() => stepRpe(0.5)}
+                  className="min-h-[34px] px-2.5 rounded-lg border border-line-subtle bg-surface-muted text-xs font-bold disabled:opacity-35"
+                >
+                  +0.5
+                </button>
+                <button
+                  type="button"
+                  disabled={actualRpe === null}
+                  onClick={() => updateRpe(null)}
+                  className="min-h-[34px] px-2 rounded-lg text-xs text-ink-secondary disabled:opacity-35"
+                >
+                  {t('지우기')}
+                </button>
               </div>
-            )}
+            </div>
           </section>
 
           {/* Stimulus */}

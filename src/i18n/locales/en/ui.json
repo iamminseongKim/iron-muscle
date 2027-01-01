@@ -1360,5 +1360,6 @@
   "위로": "Up",
   "아래로": "Down",
   "세트 위로 이동": "Move set up",
-  "세트 아래로 이동": "Move set down"
+  "세트 아래로 이동": "Move set down",
+  "버튼을 눌러 선택하세요": "Tap to select RPE"
 }
