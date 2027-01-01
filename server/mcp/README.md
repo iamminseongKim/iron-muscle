@@ -37,7 +37,7 @@ npm start    # http://localhost:8787/mcp
 | `app:control` 서버 저장 | `save_body_composition`, `save_daily_condition`, `save_session_feedback` |
 | `app:control` 웹훅 | `register_webhook`, `list_webhooks`, `delete_webhook` |
 | `app:control` 운동 | `start_workout`, `pause_workout`, `resume_workout`, `finish_workout`, `cancel_workout`, `update_workout` |
-| `app:control` 세트 | `start_set`, `complete_set`, `undo_set`, `add_sets`, `update_set`, `remove_set`, `start_rest_timer`, `stop_rest_timer` |
+| `app:control` 세트 | `start_set`, `complete_set`, `undo_set`, `add_sets`, `reorder_sets`, `update_set`, `remove_set`, `start_rest_timer`, `stop_rest_timer` |
 | `app:control` 종목 | `add_exercises`, `update_exercise`, `replace_exercise`, `remove_exercise`, `reorder_exercise`, `group_exercises`, `ungroup_exercise` |
 | `app:control` 기록 | `log_workout`, `merge_workouts`, `delete_workouts`, `list_trash`, `restore_trash`, `empty_trash` |
 | `app:control` 내 데이터 | `save_custom_exercise`, `delete_custom_exercise`, `save_routine`, `update_routine`, `delete_routine`, `save_gym`, `delete_gym`, `set_gym_equipment` |
