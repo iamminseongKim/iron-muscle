@@ -63,8 +63,29 @@ export function matchMachines(draft: ImportedWorkout, stored: unknown, catalog: 
   const gym = activeGym(stored);
   const issues: MachineIssue[] = [];
   const exercises = draft.exercises.map((row, index) => {
-    if (!row.exerciseId || !(row.machineBrand?.trim() || row.machineConfigId)) return row;
-    const found = find(row, gym, catalog.find(item => item.id === row.exerciseId)?.equipment);
+    if (!row.exerciseId) return row;
+    const equipment = row.equipmentType || catalog.find(item => item.id === row.exerciseId)?.equipment;
+    if (!(row.machineBrand?.trim() || row.machineConfigId)) {
+      // Auto-link a unique registered shared equipment config (cable / smith) without auto-assigning a brand.
+      if (gym && (equipment === 'cable' || equipment === 'smith')) {
+        const shared = getExerciseConfigs(gym, row.exerciseId, equipment);
+        if (shared.length === 1) {
+          const [config] = shared;
+          const unitOk = !config.weightUnit || config.weightUnit === row.weightUnit;
+          const loadOk = !row.loadType || !config.loadType || config.loadType === row.loadType;
+          if (unitOk && loadOk) {
+            return {
+              ...row,
+              machineConfigId: `${gym.id}:${config.id}`,
+              machineSetting: row.machineSetting || config.machineSetting,
+              loadType: row.loadType || config.loadType || (equipment === 'cable' ? 'cable' : undefined),
+            };
+          }
+        }
+      }
+      return row;
+    }
+    const found = find(row, gym, equipment);
     if ('config' in found) {
       const { config } = found;
       return { ...row, machineConfigId: `${gym!.id}:${config.id}`, machineBrand: config.brand || row.machineBrand, machineSetting: row.machineSetting || config.machineSetting, loadType: row.loadType || config.loadType };
