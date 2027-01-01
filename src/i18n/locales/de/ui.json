@@ -1353,5 +1353,12 @@
   "약 1~2회 여유": "1–2 Wdh. Reserve",
   "약 1회 여유": "1 Wdh. Reserve",
   "더 할 수 있을까 말까": "Vielleicht 1 Wdh. mehr",
-  "최대 강도 (0회 여유)": "Maximal (0 RIR)"
+  "최대 강도 (0회 여유)": "Maximal (0 RIR)",
+  "웜업 추가": "Aufwärmsatz",
+  "세트 순서 관리": "Satzreihenfolge",
+  "앞에 추가": "Davor einfügen",
+  "위로": "Hoch",
+  "아래로": "Runter",
+  "세트 위로 이동": "Satz nach oben",
+  "세트 아래로 이동": "Satz nach unten"
 }

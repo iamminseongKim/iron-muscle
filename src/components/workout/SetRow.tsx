@@ -1,6 +1,6 @@
 import { t } from '../../i18n';
 import React, { useState, useRef, useEffect } from 'react';
-import { Check, X, MoreHorizontal, MessageSquare, Clock, HelpCircle, Timer, Play } from 'lucide-react';
+import { Check, X, MoreHorizontal, MessageSquare, Clock, HelpCircle, Timer, Play, ArrowUp, ArrowDown, Plus } from 'lucide-react';
 import { WorkoutSet, Tempo, ExecutionMode, WeightUnit } from '../../types/workout';
 import { soundManager } from '../../utils/audio';
 import { SetCommentModal } from './SetCommentModal';
@@ -18,6 +18,9 @@ interface SetRowProps {
   isAssisted?: boolean;
   onUpdate: (updated: WorkoutSet) => void;
   onDelete: () => void;
+  onInsertBefore?: () => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   onStart?: () => void;
   previousSet?: WorkoutSet;
   progress?: SetProgress;
@@ -35,6 +38,9 @@ export const SetRow: React.FC<SetRowProps> = ({
   isAssisted = false,
   onUpdate,
   onDelete,
+  onInsertBefore,
+  onMoveUp,
+  onMoveDown,
   onStart,
   previousSet,
   progress: suppliedProgress,
@@ -345,6 +351,42 @@ export const SetRow: React.FC<SetRowProps> = ({
         </div>
 
         {showOptions && <>
+        {(onInsertBefore || onMoveUp || onMoveDown) && (
+          <div className="flex items-center gap-1.5 pb-1.5 flex-wrap" role="group" aria-label={t('세트 순서 관리')}>
+            {onInsertBefore && (
+              <button
+                type="button"
+                onClick={() => { setShowOptions(false); onInsertBefore(); }}
+                className="min-h-[36px] px-2.5 rounded-lg bg-accent/10 text-accent text-[11px] font-bold flex items-center gap-1"
+              >
+                <Plus size={12} aria-hidden="true" />
+                {t('앞에 추가')}
+              </button>
+            )}
+            {onMoveUp && (
+              <button
+                type="button"
+                onClick={onMoveUp}
+                aria-label={`${index + 1}${t('세트 위로 이동')}`}
+                className="min-h-[36px] px-2.5 rounded-lg bg-surface-muted text-ink-primary text-[11px] font-bold flex items-center gap-1"
+              >
+                <ArrowUp size={12} aria-hidden="true" />
+                {t('위로')}
+              </button>
+            )}
+            {onMoveDown && (
+              <button
+                type="button"
+                onClick={onMoveDown}
+                aria-label={`${index + 1}${t('세트 아래로 이동')}`}
+                className="min-h-[36px] px-2.5 rounded-lg bg-surface-muted text-ink-primary text-[11px] font-bold flex items-center gap-1"
+              >
+                <ArrowDown size={12} aria-hidden="true" />
+                {t('아래로')}
+              </button>
+            )}
+          </div>
+        )}
         {set.startedAt && !set.completed && onCancelStart && <button type="button" className="min-h-[40px] text-xs text-gray-500" onClick={onCancelStart}>{t('시작 취소')}</button>}
         {previousSet && !set.completed && <button type="button" className="text-xs min-h-[44px] text-accent" onClick={() => onUpdate({ ...set, weight: previousSet.weight, reps: previousSet.reps })}>{t('이전 세트 값 복사')}</button>}
         {/* Line 2: Set Options & Micro-actions */}

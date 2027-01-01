@@ -93,7 +93,7 @@ export const OUTPUT_SCHEMAS: Record<string, Schema> = {
   list_webhooks: object({ count, webhooks: list(object({ ...pick(webhook, 'webhookId', 'url', 'events'), lastDelivery: orNull(object()) }, ['webhookId'])) }, ['count', 'webhooks']),
   delete_webhook: object({ deleted: text }, ['deleted']),
 
-  ...Object.fromEntries(['start_workout', 'start_set', 'complete_set', 'undo_set', 'replace_exercise', 'update_workout', 'add_exercises', 'update_exercise', 'remove_exercise', 'reorder_exercise', 'group_exercises', 'ungroup_exercise', 'add_sets', 'update_set', 'remove_set', 'log_workout', 'merge_workouts'].map(name => [name, changed])),
+  ...Object.fromEntries(['start_workout', 'start_set', 'complete_set', 'undo_set', 'replace_exercise', 'update_workout', 'add_exercises', 'update_exercise', 'remove_exercise', 'reorder_exercise', 'group_exercises', 'ungroup_exercise', 'add_sets', 'reorder_sets', 'update_set', 'remove_set', 'log_workout', 'merge_workouts'].map(name => [name, changed])),
   finish_workout: command({ workoutId: text, title: text, durationSeconds: amount, completedSets: count, incompleteSets: count }),
   cancel_workout: command({ canceled: text, restorable: text }),
   pause_workout: command({ paused: yes }),

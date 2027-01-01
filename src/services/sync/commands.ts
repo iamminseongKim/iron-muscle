@@ -20,6 +20,7 @@ import { deleteCustomExercise, loadActiveSession, loadCustomExercises, loadSaved
 import { APP_PREFERENCES_REQUEST, finishActiveWorkout, REST_TIMER_REQUEST, setWorkoutPaused, startSession, type AppPreferences, type RestTimerRequest } from '../../utils/workoutActions';
 import { afterSet, describeGroups, describeRoutine } from '../../utils/workoutGroups';
 import { linkWorkoutExercises, removeWorkoutExercise, reorderWorkoutExercise, repeatWorkout, replaceWorkoutExercise, unlinkWorkoutExercise } from '../../utils/workoutFlow';
+import { insertSetsAt, reorderSetsSafe } from '../../utils/setOrder';
 import { saveManualWeight } from '../health/healthStore';
 
 type Args = Record<string, unknown>;
@@ -349,17 +350,44 @@ const COMMANDS: Record<string, Command> = {
     const target = findExercise(session, text(args, 'exerciseItemId'));
     const rows = args.sets;
     if (!Array.isArray(rows) || !rows.length || !rows.every(isRecord) || target.sets.length + rows.length > 50) return fail('sets must be a list of 1 or more objects, up to 50 sets per exercise');
+    if (has(args, 'beforeSetId') && has(args, 'afterSetId')) return fail('Specify either beforeSetId or afterSetId, not both.');
+    let insertIndex = target.sets.length;
+    if (has(args, 'beforeSetId')) {
+      const idx = target.sets.findIndex(item => item.id === text(args, 'beforeSetId'));
+      if (idx < 0) return fail('beforeSetId not found in exercise.');
+      insertIndex = idx;
+    } else if (has(args, 'afterSetId')) {
+      const idx = target.sets.findIndex(item => item.id === text(args, 'afterSetId'));
+      if (idx < 0) return fail('afterSetId not found in exercise.');
+      insertIndex = idx + 1;
+    }
     return commit(withExercise(session, target.id, exercise => {
-      const sets = [...exercise.sets];
+      const added: WorkoutSet[] = [];
       for (const row of rows) {
-        const last = sets[sets.length - 1];
-        sets.push(patchSet({
-          id: crypto.randomUUID(), setNumber: sets.length + 1, weight: last?.weight ?? 0, reps: last?.reps ?? 10, completed: location === 'history', rpe: null, provenance: 'recorded',
-          setType: 'UNSPECIFIED', side: last?.side || (exercise.executionMode === 'unilateral' ? 'left' : 'both'), plannedRestSeconds: last?.plannedRestSeconds,
+        const ref = added[added.length - 1] || exercise.sets[Math.max(0, insertIndex - 1)] || exercise.sets[insertIndex];
+        added.push(patchSet({
+          id: crypto.randomUUID(), setNumber: 1, weight: ref?.weight ?? 0, reps: ref?.reps ?? 10, completed: location === 'history', rpe: null, provenance: 'recorded',
+          setType: 'UNSPECIFIED', side: ref?.side || (exercise.executionMode === 'unilateral' ? 'left' : 'both'), plannedRestSeconds: ref?.plannedRestSeconds,
         }, row));
       }
-      return { ...exercise, sets };
+      return { ...exercise, sets: location === 'history' ? renumber([...exercise.sets.slice(0, insertIndex), ...added, ...exercise.sets.slice(insertIndex)]) : insertSetsAt(exercise.sets, insertIndex, added) };
     }), location);
+  } },
+  reorder_sets: { label: edit, run(args) {
+    const { session, location } = locate(args);
+    const target = findExercise(session, text(args, 'exerciseItemId'));
+    const setIds = args.setIds;
+    if (!Array.isArray(setIds) || !setIds.every(id => typeof id === 'string')) return fail('setIds must be an array of set ID strings.');
+    return commit(withExercise(session, target.id, exercise => ({
+      ...exercise,
+      sets: location === 'history'
+        ? (() => {
+            if (setIds.length !== exercise.sets.length || new Set(setIds).size !== exercise.sets.length) fail('setIds must include every set ID exactly once.');
+            const byId = new Map(exercise.sets.map(s => [s.id, s]));
+            return renumber(setIds.map(id => byId.get(id) || fail('setIds must include every set ID exactly once.')));
+          })()
+        : reorderSetsSafe(exercise.sets, setIds),
+    })), location);
   } },
   update_set: { label: edit, run(args) {
     const { session, location } = locate(args);

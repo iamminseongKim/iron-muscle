@@ -1353,5 +1353,12 @@
   "약 1~2회 여유": "1–2 reps in reserve",
   "약 1회 여유": "1 rep in reserve",
   "더 할 수 있을까 말까": "Maybe 1 more rep",
-  "최대 강도 (0회 여유)": "Max effort (0 RIR)"
+  "최대 강도 (0회 여유)": "Max effort (0 RIR)",
+  "웜업 추가": "Add warmup",
+  "세트 순서 관리": "Set order",
+  "앞에 추가": "Insert before",
+  "위로": "Up",
+  "아래로": "Down",
+  "세트 위로 이동": "Move set up",
+  "세트 아래로 이동": "Move set down"
 }

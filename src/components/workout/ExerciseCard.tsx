@@ -20,6 +20,7 @@ import { changeExerciseUnit } from '../../utils/gymWorkout';
 const HumanMuscle3DViewer = lazy(() => import('../3d/HumanMuscle3DViewer').then(module => ({default: module.HumanMuscle3DViewer})));
 import { resolveRecordedExercise } from '../../utils/exerciseResolver';
 import { applyGymMachineConfig } from '../../utils/gymWorkout';
+import { canInsertSetAt, canMoveSet, firstEditableSetIndex, insertSetsAt, moveSet, suggestWarmupWeight } from '../../utils/setOrder';
 import { loadGymProfile, saveGymProfile, getExerciseConfigs, withGymConfigs, sharedEquipmentKey, GYM_EQUIPMENT_CHANGE_EVENT } from '../../utils/gymStorage';
 
 interface ExerciseCardProps {
@@ -151,6 +152,38 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
     onUpdate({
       ...exerciseItem,
       sets: [...exerciseItem.sets, newSet],
+    });
+  };
+
+  const handleInsertBefore = (index: number) => {
+    if (!canInsertSetAt(exerciseItem.sets, index)) return;
+    const ref = exerciseItem.sets[index] || exerciseItem.sets[index - 1];
+    const isWarmup = index === 0;
+    const refWeight = ref ? Math.abs(ref.weight) : 20;
+    const warmupWeight = isWarmup ? suggestWarmupWeight(refWeight, currentUnit) : refWeight;
+    const newSet: WorkoutSet = {
+      id: `set-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      setNumber: index + 1,
+      weight: isAssisted ? -warmupWeight : warmupWeight,
+      reps: ref ? ref.reps : 10,
+      completed: false,
+      rpe: null,
+      provenance: 'recorded',
+      setType: isWarmup ? 'WARMUP' : (ref?.setType || 'WORKING'),
+      plannedRestSeconds: isWarmup ? 60 : ref?.plannedRestSeconds,
+      side: ref?.side || (exerciseItem.executionMode === 'unilateral' ? 'left' : 'both'),
+    };
+    onUpdate({
+      ...exerciseItem,
+      sets: insertSetsAt(exerciseItem.sets, index, [newSet]),
+    });
+  };
+
+  const handleMoveSet = (index: number, direction: -1 | 1) => {
+    if (!canMoveSet(exerciseItem.sets, index, direction)) return;
+    onUpdate({
+      ...exerciseItem,
+      sets: moveSet(exerciseItem.sets, index, direction),
     });
   };
 
@@ -700,6 +733,9 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
             isAssisted={isAssisted}
             onUpdate={(updated) => handleUpdateSet(idx, updated)}
             onDelete={() => handleDeleteSet(idx)}
+            onInsertBefore={canInsertSetAt(exerciseItem.sets, idx) ? () => handleInsertBefore(idx) : undefined}
+            onMoveUp={canMoveSet(exerciseItem.sets, idx, -1) ? () => handleMoveSet(idx, -1) : undefined}
+            onMoveDown={canMoveSet(exerciseItem.sets, idx, 1) ? () => handleMoveSet(idx, 1) : undefined}
             onStart={onStartSet ? () => onStartSet(set.id) : undefined}
             previousSet={exerciseItem.sets[idx - 1]}
             progress={getSetProgress?.(set.id)}
@@ -710,15 +746,27 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
         ))}
 
       <ExerciseFeedbackPanel value={exerciseItem.feedback} onChange={feedback => onUpdate({ ...exerciseItem, feedback })} />
-        {/* Add Set Button */}
-        <button
-          type="button"
-          onClick={handleAddSet}
-          className="tds-pressable w-full py-2.5 mt-1 bg-surface-muted hover:opacity-90 text-xs font-bold text-ink-secondary rounded-[14px] flex items-center justify-center gap-1"
-        >
-          <Plus size={14} />
-          <span>{t("세트 추가")}</span>
-        </button>
+        {/* Add Set / Warmup Buttons */}
+        <div className="mt-1 flex gap-2">
+          {firstEditableSetIndex(exerciseItem.sets) === 0 && exerciseItem.sets.length > 0 && (
+            <button
+              type="button"
+              onClick={() => handleInsertBefore(0)}
+              className="tds-pressable shrink-0 px-3.5 py-2.5 bg-amber-500/10 hover:bg-amber-500/15 text-xs font-bold text-amber-700 dark:text-amber-300 rounded-[14px] flex items-center justify-center gap-1"
+            >
+              <Plus size={14} />
+              <span>{t("웜업 추가")}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleAddSet}
+            className="tds-pressable flex-1 py-2.5 bg-surface-muted hover:opacity-90 text-xs font-bold text-ink-secondary rounded-[14px] flex items-center justify-center gap-1"
+          >
+            <Plus size={14} />
+            <span>{t("세트 추가")}</span>
+          </button>
+        </div>
       </div>
 
       {/* Card Footer: Records / 1RM Summary */}

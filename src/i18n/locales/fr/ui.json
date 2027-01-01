@@ -1353,5 +1353,12 @@
   "약 1~2회 여유": "1–2 reps en réserve",
   "약 1회 여유": "1 rep en réserve",
   "더 할 수 있을까 말까": "Peut-être 1 rep",
-  "최대 강도 (0회 여유)": "Effort max (0 RIR)"
+  "최대 강도 (0회 여유)": "Effort max (0 RIR)",
+  "웜업 추가": "Ajouter échauff.",
+  "세트 순서 관리": "Ordre des séries",
+  "앞에 추가": "Insérer avant",
+  "위로": "Monter",
+  "아래로": "Descendre",
+  "세트 위로 이동": "Monter la série",
+  "세트 아래로 이동": "Descendre la série"
 }
