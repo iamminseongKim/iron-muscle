@@ -1337,5 +1337,21 @@
   "모든 세트 완료": "Alle Sätze abgeschlossen",
   "한 라운드 완료 후 휴식": "Pause nach voller Runde",
   "상세 펼치기": "Details anzeigen",
-  "상세 접기": "Details ausblenden"
+  "상세 접기": "Details ausblenden",
+  "접기": "Einklappen",
+  "목표 대비 어땠나요?": "Wie war es im Vergleich zum Ziel?",
+  "여유 있음": "Leichter",
+  "딱 알맞음": "Genau richtig",
+  "힘들었음": "Schwerer",
+  "약함 → 최고": "Schwach → Top",
+  "추가 기록 (세트 유형 · 템포 · 실패 · 메모)": "Weitere Details (Typ · Tempo · Versagen · Notiz)",
+  "약 4회 이상 여유": "4+ Wdh. Reserve",
+  "약 3~4회 여유": "3–4 Wdh. Reserve",
+  "약 3회 여유": "3 Wdh. Reserve",
+  "약 2~3회 여유": "2–3 Wdh. Reserve",
+  "약 2회 여유": "2 Wdh. Reserve",
+  "약 1~2회 여유": "1–2 Wdh. Reserve",
+  "약 1회 여유": "1 Wdh. Reserve",
+  "더 할 수 있을까 말까": "Vielleicht 1 Wdh. mehr",
+  "최대 강도 (0회 여유)": "Maximal (0 RIR)"
 }

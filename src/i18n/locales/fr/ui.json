@@ -1337,5 +1337,21 @@
   "모든 세트 완료": "Toutes les séries terminées",
   "한 라운드 완료 후 휴식": "Repos après le tour complet",
   "상세 펼치기": "Afficher détails",
-  "상세 접기": "Masquer détails"
+  "상세 접기": "Masquer détails",
+  "접기": "Masquer",
+  "목표 대비 어땠나요?": "Ressenti par rapport à la cible ?",
+  "여유 있음": "Facile",
+  "딱 알맞음": "Idéal",
+  "힘들었음": "Difficile",
+  "약함 → 최고": "Faible → Top",
+  "추가 기록 (세트 유형 · 템포 · 실패 · 메모)": "Plus de détails (type · tempo · échec · note)",
+  "약 4회 이상 여유": "4+ reps en réserve",
+  "약 3~4회 여유": "3–4 reps en réserve",
+  "약 3회 여유": "3 reps en réserve",
+  "약 2~3회 여유": "2–3 reps en réserve",
+  "약 2회 여유": "2 reps en réserve",
+  "약 1~2회 여유": "1–2 reps en réserve",
+  "약 1회 여유": "1 rep en réserve",
+  "더 할 수 있을까 말까": "Peut-être 1 rep",
+  "최대 강도 (0회 여유)": "Effort max (0 RIR)"
 }

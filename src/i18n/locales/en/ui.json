@@ -1337,5 +1337,21 @@
   "모든 세트 완료": "All sets completed",
   "한 라운드 완료 후 휴식": "Rest after full round",
   "상세 펼치기": "Show details",
-  "상세 접기": "Hide details"
+  "상세 접기": "Hide details",
+  "접기": "Hide",
+  "목표 대비 어땠나요?": "How did it feel vs target?",
+  "여유 있음": "Easier",
+  "딱 알맞음": "On target",
+  "힘들었음": "Harder",
+  "약함 → 최고": "Weak → Peak",
+  "추가 기록 (세트 유형 · 템포 · 실패 · 메모)": "More details (set type · tempo · failure · note)",
+  "약 4회 이상 여유": "4+ reps in reserve",
+  "약 3~4회 여유": "3–4 reps in reserve",
+  "약 3회 여유": "3 reps in reserve",
+  "약 2~3회 여유": "2–3 reps in reserve",
+  "약 2회 여유": "2 reps in reserve",
+  "약 1~2회 여유": "1–2 reps in reserve",
+  "약 1회 여유": "1 rep in reserve",
+  "더 할 수 있을까 말까": "Maybe 1 more rep",
+  "최대 강도 (0회 여유)": "Max effort (0 RIR)"
 }
