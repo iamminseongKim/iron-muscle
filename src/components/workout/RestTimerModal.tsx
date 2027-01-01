@@ -74,9 +74,11 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
 
   // 1. 최소화 상태 플로팅 캡슐의 드래그 위치 (화면 우측 하단 기본)
   const [floatingPos, setFloatingPos] = useState<{ x: number; y: number } | null>(null);
+  const capsuleRef = useRef<HTMLDivElement>(null);
   const isDraggingRef = useRef(false);
   const dragStartTouchRef = useRef({ x: 0, y: 0 });
   const elementStartPosRef = useRef({ x: 0, y: 0 });
+  const capsuleSizeRef = useRef({ width: 320, height: 64 });
   const hasMovedRef = useRef(false);
 
   // 2. 대형 모달 아래로 쓸어내리기(Swipe Down) 제스처 추적
@@ -159,14 +161,7 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
     return () => { ++alarmRevisionRef.current; cancelRestNotification(); };
   }, [isOpen, initialSeconds, initialElapsedSeconds, storageKey]);
 
-  // 기본 플로팅 위치 초기화 (화면 크기 기준 우측 하단)
-  useEffect(() => {
-    if (typeof window !== 'undefined' && !floatingPos) {
-      const defaultY = Math.max(120, window.innerHeight - 150);
-      const defaultX = Math.max(16, window.innerWidth - 260);
-      setFloatingPos({ x: defaultX, y: defaultY });
-    }
-  }, [floatingPos]);
+  // 기본 위치는 CSS(right/bottom)로 고정해 캡슐 실제 너비와 무관하게 화면 밖으로 나가지 않게 한다.
 
   useEffect(() => {
     if (!isOpen) return;
@@ -293,7 +288,11 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
     hasMovedRef.current = false;
     const touch = e.touches[0];
     dragStartTouchRef.current = { x: touch.clientX, y: touch.clientY };
-    if (floatingPos) {
+    const rect = capsuleRef.current?.getBoundingClientRect();
+    if (rect) {
+      capsuleSizeRef.current = { width: rect.width, height: rect.height };
+      elementStartPosRef.current = { x: rect.left, y: rect.top };
+    } else if (floatingPos) {
       elementStartPosRef.current = { ...floatingPos };
     }
   };
@@ -311,10 +310,11 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
     const newX = elementStartPosRef.current.x + dx;
     const newY = elementStartPosRef.current.y + dy;
 
-    // 화면 밖 이탈 방지 경계 클램핑 (너비 약 240px, 높이 56px)
-    const maxX = window.innerWidth - 240;
-    const maxY = window.innerHeight - 70;
-    const clampedX = Math.max(10, Math.min(maxX, newX));
+    const { width, height } = capsuleSizeRef.current;
+    const margin = 12;
+    const maxX = Math.max(margin, window.innerWidth - width - margin);
+    const maxY = Math.max(60, window.innerHeight - height - margin);
+    const clampedX = Math.max(margin, Math.min(maxX, newX));
     const clampedY = Math.max(60, Math.min(maxY, newY));
 
     setFloatingPos({ x: clampedX, y: clampedY });
@@ -337,19 +337,20 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
   if (isMinimized) {
     const posStyle = floatingPos
       ? { left: `${floatingPos.x}px`, top: `${floatingPos.y}px` }
-      : { right: '16px', bottom: '90px' };
+      : { right: '12px', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 84px)' };
 
     return (
       <div
+        ref={capsuleRef}
         style={posStyle}
         onTouchStart={handleFloatingTouchStart}
         onTouchMove={handleFloatingTouchMove}
         onTouchEnd={handleFloatingTouchEnd}
         onTouchCancel={handleFloatingTouchEnd}
         data-rest-timer-capsule
-        className="fixed z-50 touch-none select-none cursor-move animate-fade-in"
+        className="fixed z-50 touch-none select-none cursor-move animate-fade-in max-w-[calc(100vw-24px)]"
       >
-        <div className="bg-surface-elevated/95 backdrop-blur-xl border border-line-subtle rounded-[22px] px-4 py-3 shadow-2xl flex items-center gap-3 min-w-[290px] sm:min-w-[320px] max-w-[calc(100vw-24px)] ring-1 ring-black/5 dark:ring-white/10">
+        <div className="bg-surface-elevated/95 backdrop-blur-xl border border-line-subtle rounded-[22px] px-3.5 py-2.5 shadow-2xl flex items-center gap-2.5 min-w-[270px] sm:min-w-[310px] max-w-full ring-1 ring-black/5 dark:ring-white/10">
           {/* 드래그 핸들 아이콘 */}
           <div className="text-ink-tertiary hover:text-ink-primary shrink-0">
             <GripHorizontal size={16} />

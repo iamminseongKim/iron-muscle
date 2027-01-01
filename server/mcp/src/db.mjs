@@ -92,6 +92,16 @@ create table if not exists events (
   user_id text not null references users(id) on delete cascade,
   created_at integer not null
 ) strict;
+create table if not exists push_subscriptions (
+  id text primary key,
+  user_id text not null references users(id) on delete cascade,
+  device_id text references devices(id) on delete cascade,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  created_at integer not null
+) strict;
+create index if not exists push_by_user on push_subscriptions (user_id);
 create index if not exists commands_by_user on commands (user_id, status, created_at);
 create index if not exists drafts_by_user on drafts (user_id, created_at desc);
 create table if not exists oidc (
@@ -178,7 +188,7 @@ export function loadSecrets(db) {
 }
 
 /** McpStore bound to one user. Every statement filters by that user's id. */
-export function createUserStore(db, userId, { commands, webhooks, clientId, source } = {}) {
+export function createUserStore(db, userId, { commands, webhooks, push, clientId, source } = {}) {
   const toDraft = row => ({
     id: row.id,
     createdAt: row.created_at,
@@ -208,6 +218,13 @@ export function createUserStore(db, userId, { commands, webhooks, clientId, sour
 
         db.prepare('insert into drafts (id, user_id, created_at, source, status, payload_hash, workout) values (?, ?, ?, ?, ?, ?, ?)')
           .run(draft.id, userId, draft.createdAt, draft.source.slice(0, 60), draft.status, hash, workout);
+        if (push) {
+          void push.sendToUser(userId, {
+            title: 'AI 운동 초안 도착',
+            body: `${draft.source.slice(0, 40)} · ${String(draft.workout?.title || '').slice(0, 80)}`,
+            tag: `iron-ai-draft-${draft.id}`,
+          });
+        }
         return draft;
       });
     },

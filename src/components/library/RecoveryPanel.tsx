@@ -209,7 +209,7 @@ export function RecoveryUndo() {
   }, []);
   useEffect(() => { if (!item) return; const timer = setTimeout(() => setItem(null), 10000); return () => clearTimeout(timer); }, [item]);
   if (!item) return null;
-  return <div role="status" className="fixed bottom-24 left-4 right-4 z-40 mx-auto max-w-md rounded-2xl bg-gray-900 text-white p-3 shadow-xl flex flex-wrap items-center gap-3">
+  return <div role="status" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 96px)' }} className="fixed left-4 right-4 z-40 mx-auto max-w-md rounded-2xl bg-gray-900 text-white p-3 shadow-xl flex flex-wrap items-center gap-3">
     <span className="text-sm flex-1">{t(message || '복구함으로 이동했습니다.')}</span>
     <button className="font-bold text-accent-300 p-2" onClick={() => { try { restoreRecovery(item.id); setItem(null); } catch (e) { setMessage((e as Error).message); } }}>{t('삭제 취소')}</button>
     <button aria-label={t('닫기')} onClick={() => setItem(null)}>×</button>

@@ -1,5 +1,6 @@
 import { useExerciseDrag } from '../../hooks/useExerciseDrag';
 import { removeSession, saveWithRecovery, saveReplacementWithRecovery, canUndoReplacement, undoReplacement } from '../../utils/recovery';
+import { applyAutoregulationToSet, computeAutoregulationSuggestion, type AutoregulationSuggestion } from '../../utils/autoregulation';
 import { loadHealthPreferences } from '../../services/health/healthStore';
 import { displayExercise, t } from '../../i18n';
 import { getLanguage, useLanguage } from '../../i18n';
@@ -105,6 +106,13 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
   const [roundRunnerGroupId, setRoundRunnerGroupId] = useState<string | null>(null);
   const [isReorderModalOpen, setIsReorderModalOpen] = useState<boolean>(false);
   const [replacingExerciseItem, setReplacingExerciseItem] = useState<WorkoutExercise | null>(null);
+  const [autoregBanner, setAutoregBanner] = useState<{
+    exerciseId: string;
+    setId: string;
+    exerciseName: string;
+    unit: WeightUnit;
+    suggestion: AutoregulationSuggestion;
+  } | null>(null);
 
   // 대형 원형 휴식 타이머 상태
   const [restTimerState, setRestTimerState] = useState<{
@@ -489,6 +497,21 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     const exercise = latest?.exercises.find(item => item.id === exerciseId);
     const set = exercise?.sets.find(item => item.id === setId);
     if (!latest || !exercise || !set) return;
+    const completedIdx = exercise.sets.findIndex(item => item.id === setId);
+    const nextIncompleteSet = completedIdx >= 0 ? exercise.sets.slice(completedIdx + 1).find(item => !item.completed) : undefined;
+    const unit = exercise.weightUnit || latest.weightUnit || 'kg';
+    const suggestion = computeAutoregulationSuggestion(set, nextIncompleteSet, unit);
+    if (suggestion && nextIncompleteSet) {
+      setAutoregBanner({
+        exerciseId,
+        setId: nextIncompleteSet.id,
+        exerciseName: displayExercise(resolveRecordedExercise(exercise)),
+        unit,
+        suggestion,
+      });
+    } else {
+      setAutoregBanner(null);
+    }
     const next = afterSet(latest, exerciseId, setId);
     if (next.kind === 'none') return;
     if (next.kind === 'next') {
@@ -918,6 +941,47 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
         </div>
       )}
       {flowMessage && <p role="status" className="text-sm text-accent dark:text-accent-light">{t(flowMessage)}</p>}
+      {autoregBanner && (
+        <div role="status" data-autoregulation-banner className="rounded-2xl border border-accent/30 bg-accent/10 dark:bg-accent/15 px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-ink-primary truncate">
+              {autoregBanner.exerciseName} · {t('다음 세트')} {autoregBanner.suggestion.recommendedWeight}{autoregBanner.unit}
+              {autoregBanner.suggestion.weightDelta !== 0 ? ` (${autoregBanner.suggestion.weightDelta > 0 ? '+' : ''}${autoregBanner.suggestion.weightDelta}${autoregBanner.unit})` : ''}
+              {autoregBanner.suggestion.restDeltaSeconds > 0 ? ` · ${t('휴식')} +${autoregBanner.suggestion.restDeltaSeconds}${t('초')}` : ''}
+            </p>
+            <p className="text-[11px] text-ink-secondary">{t(autoregBanner.suggestion.reasonKey)} (RPE {autoregBanner.suggestion.actualRpe} / {t('목표')} {autoregBanner.suggestion.targetRpe})</p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                const latest = loadActiveSession();
+                if (!latest) return;
+                const updated: WorkoutSession = {
+                  ...latest,
+                  exercises: latest.exercises.map(ex => ex.id !== autoregBanner.exerciseId ? ex : {
+                    ...ex,
+                    sets: ex.sets.map(s => s.id === autoregBanner.setId ? applyAutoregulationToSet(s, autoregBanner.suggestion) : s),
+                  }),
+                };
+                try { saveWithRecovery(updated, 'active'); setSession(updated); } catch (error) { showToast(t((error as Error).message), 'error'); return; }
+                setAutoregBanner(null);
+                showToast(t('다음 세트에 조정을 적용했습니다.'), 'success');
+              }}
+              className="min-h-[36px] rounded-xl bg-accent px-3 text-xs font-bold text-white"
+            >
+              {t('적용')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAutoregBanner(null)}
+              className="min-h-[36px] rounded-xl px-2.5 text-xs font-semibold text-ink-secondary"
+            >
+              {t('무시')}
+            </button>
+          </div>
+        </div>
+      )}
       <div className="space-y-2">
         {session.exercises.length === 0 ? (
           <div className="soft-surface py-14 text-center bg-white dark:bg-[#1E1B24] p-6 space-y-3">
@@ -1032,6 +1096,8 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
         targetCategories={replacingExerciseItem ? [resolveRecordedExercise(replacingExerciseItem).category] : session.targetCategories}
         targetPartIds={replacingExerciseItem ? resolveRecordedExercise(replacingExerciseItem).primaryMuscles : session.targetPartIds}
         replacementTitle={replacingExerciseItem ? displayExercise(resolveRecordedExercise(replacingExerciseItem)) : undefined}
+        replacementSource={replacingExerciseItem ? resolveRecordedExercise(replacingExerciseItem) : undefined}
+        excludeExerciseIds={replacingExerciseItem ? session.exercises.map(item => item.exerciseId) : undefined}
       />
 
       {/* 종목 순서 변경 모달 */}

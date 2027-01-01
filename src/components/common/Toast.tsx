@@ -56,8 +56,8 @@ export const ToastViewport: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-24 sm:bottom-28 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-32px)] max-w-sm pointer-events-none flex justify-center"
-      style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+      className="fixed left-1/2 -translate-x-1/2 z-50 w-[calc(100%-32px)] max-w-sm pointer-events-none flex justify-center"
+      style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 96px)' }}
     >
       <div className="pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-full bg-[#191F28]/95 dark:bg-[#2C2E35]/95 text-white text-sm font-medium shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-md border border-white/10">
         {TONE_ICON[toast.tone]}

@@ -246,6 +246,26 @@ function validDraft(draft: ServerDraft): boolean {
     && draft.workout.exercises.length > 0 && draft.workout.exercises.every(item => typeof item?.sourceName === 'string' && Array.isArray(item.sets) && item.sets.length > 0);
 }
 
+export interface ServerPushStatus { configured: boolean; publicKey: string | null; subscribed: boolean }
+
+export async function loadPushStatus(): Promise<ServerPushStatus | null> {
+  const link = loadServerLink();
+  if (!link || link.problem === 'signed_out') return null;
+  return request<ServerPushStatus>(link.address, 'push', { token: link.token });
+}
+
+export async function saveServerPushSubscription(subscription: PushSubscriptionJSON): Promise<void> {
+  const link = loadServerLink();
+  if (!link || link.problem === 'signed_out') return;
+  await request(link.address, 'push', { method: 'PUT', token: link.token, body: { subscription } });
+}
+
+export async function deleteServerPushSubscription(endpoint?: string): Promise<void> {
+  const link = loadServerLink();
+  if (!link || link.problem === 'signed_out') return;
+  await request(link.address, 'push', { method: 'DELETE', token: link.token, body: endpoint ? { endpoint } : {} });
+}
+
 export async function loadDrafts(): Promise<ServerDraft[]> {
   const link = loadServerLink();
   if (!link || link.problem === 'signed_out') return [];

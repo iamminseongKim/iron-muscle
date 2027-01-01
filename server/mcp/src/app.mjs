@@ -10,6 +10,7 @@ import { createUserStore } from './db.mjs';
 import { createProvider, MCP_SCOPES } from './oidc.mjs';
 import { clientMetadata, roomForClient } from './registration.mjs';
 import { createWebhooks } from './webhooks.mjs';
+import { createPushService } from './push.mjs';
 import { adminLoginPage, consentPage, donePage, errorPage, expiredLinkPage, INVITE_HEADERS, invitePage, linkPage, loginPage, PAGE_HEADERS } from './pages.mjs';
 
 const FORM_LIMIT = 8 * 1024;
@@ -34,7 +35,7 @@ async function readBody(req, limit) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export function createApp({ db, issuer, maxUsers = 10, adminUser = '', serverVersion = '0.4.0', answerMs, webhookOptions }) {
+export function createApp({ db, issuer, maxUsers = 10, adminUser = '', serverVersion = '0.4.0', answerMs, webhookOptions, pushOptions }) {
   const mcpUrl = `${issuer}/mcp`;
   const metadataUrl = `${issuer}/.well-known/oauth-protected-resource/mcp`;
   const provider = createProvider({ db, issuer, mcpUrl });
@@ -74,9 +75,17 @@ export function createApp({ db, issuer, maxUsers = 10, adminUser = '', serverVer
     return { allowed: allowed.every(Boolean), succeeded: () => loginLimits.pair.clear(pair) };
   }
 
-  const commands = createCommands(db, { answerMs });
+  const push = createPushService(db, { issuer, ...pushOptions });
+  const commands = createCommands(db, {
+    answerMs,
+    onQueued: ({ userId, source, action }) => push.sendToUser(userId, {
+      title: 'AI 에이전트 요청',
+      body: `${String(source).slice(0, 40)} · ${action}`,
+      tag: 'iron-ai-command',
+    }),
+  });
   const webhooks = createWebhooks(db, webhookOptions);
-  const handleApi = createApi({ db, commands, webhooks, mcpUrl, serverVersion, readBody, sendJson, mayAttemptLogin });
+  const handleApi = createApi({ db, commands, webhooks, push, mcpUrl, serverVersion, readBody, sendJson, mayAttemptLogin });
 
   async function handleMcp(req, res) {
     const body = req.method === 'POST' ? await readBody(req, MCP_LIMIT) : undefined;
@@ -86,7 +95,7 @@ export function createApp({ db, issuer, maxUsers = 10, adminUser = '', serverVer
         const token = value && await provider.AccessToken.find(value);
         if (!token || token.aud !== mcpUrl || !findUser(db, token.accountId)) return null;
         return {
-          store: createUserStore(db, token.accountId, { commands, webhooks, clientId: token.clientId, source: (await provider.Client.find(token.clientId))?.clientName || 'AI' }),
+          store: createUserStore(db, token.accountId, { commands, webhooks, push, clientId: token.clientId, source: (await provider.Client.find(token.clientId))?.clientName || 'AI' }),
           scopes: (token.scope || '').split(' '),
           serverVersion,
         };

@@ -15,7 +15,7 @@ const ONLINE_GRACE_MS = 5_000;
  * Relays commands from AI apps to the user's phone. Rows survive a restart; waiting is in memory,
  * which is enough because the server is a single process.
  */
-export function createCommands(db, { answerMs = ANSWER_MS } = {}) {
+export function createCommands(db, { answerMs = ANSWER_MS, onQueued } = {}) {
   const events = new EventEmitter().setMaxListeners(0);
   const listening = new Map();
   const lastSeen = new Map();
@@ -53,8 +53,12 @@ export function createCommands(db, { answerMs = ANSWER_MS } = {}) {
         db.prepare("insert into commands (id, user_id, client_id, source, action, args, status, created_at) values (?, ?, ?, ?, ?, ?, 'pending', ?)")
           .run(id, userId, clientId, source.slice(0, 60), action, JSON.stringify(args), Date.now());
       });
-      const answered = waitFor(`answer ${id}`, online(userId) ? answerMs : Math.min(answerMs, OFFLINE_ANSWER_MS));
+      const isOnline = online(userId);
+      const answered = waitFor(`answer ${id}`, isOnline ? answerMs : Math.min(answerMs, OFFLINE_ANSWER_MS));
       events.emit(`command ${userId}`);
+      if (!isOnline && onQueued) {
+        void onQueued({ userId, id, source, action });
+      }
       await answered;
       const command = read(userId, id);
       // Once the AI app has the answer there is no reason to keep it. Late answers wait for get_command_status.

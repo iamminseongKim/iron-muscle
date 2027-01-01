@@ -191,12 +191,18 @@ export const FeatureGuideModal: React.FC<FeatureGuideModalProps> = ({
 
       {/* Floating Coachmark Card */}
       <div
-        className="fixed left-1/2 -translate-x-1/2 w-[calc(100%-28px)] max-w-md bg-surface-elevated text-ink-primary rounded-[24px] p-5 shadow-2xl border border-line-subtle space-y-3 transition-all duration-200"
+        className="fixed left-1/2 -translate-x-1/2 w-[calc(100%-28px)] max-w-md max-h-[calc(100dvh-32px)] overflow-y-auto bg-surface-elevated text-ink-primary rounded-[24px] p-5 shadow-2xl border border-line-subtle space-y-3 transition-all duration-200"
         style={
           targetRect
             ? placeTooltipAbove
-              ? { bottom: Math.max(20, window.innerHeight - targetRect.top + 14) }
-              : { top: Math.min(window.innerHeight - 250, targetRect.top + targetRect.height + 14) }
+              ? {
+                  bottom: `calc(env(safe-area-inset-bottom, 0px) + ${Math.max(16, window.innerHeight - targetRect.top + 14)}px)`,
+                  maxHeight: `${Math.max(180, targetRect.top - 28)}px`,
+                }
+              : {
+                  top: `${Math.min(Math.max(16, window.innerHeight - 196), targetRect.top + targetRect.height + 14)}px`,
+                  maxHeight: `${Math.max(180, window.innerHeight - (targetRect.top + targetRect.height + 28))}px`,
+                }
             : { top: '50%', transform: 'translate(-50%, -50%)' }
         }
       >

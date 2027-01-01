@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Bot, Copy } from 'lucide-react';
+import { AlertTriangle, Bell, BellOff, Bot, Copy } from 'lucide-react';
 import { getLanguage, t } from '../../i18n';
 import {
-  AiConnection as Connection, checkServer, deleteServerData, disconnectAi, loadServerLink, loadStatus, ServerError, signIn, SyncProblem, SYNC_CHANGE, syncNow, unlinkServer,
+  AiConnection as Connection, checkServer, deleteServerData, deleteServerPushSubscription, disconnectAi, loadPushStatus, loadServerLink, loadStatus, saveServerPushSubscription, ServerError, ServerPushStatus, signIn, SyncProblem, SYNC_CHANGE, syncNow, unlinkServer,
 } from '../../services/sync/serverSync';
 import { copyText } from '../../utils/clipboard';
 import { connectionGuide } from '../../utils/connectionGuide';
+import { getSavedPushSubscription, isWebPushSupported, subscribeWebPush, unsubscribeWebPush } from '../../utils/webPush';
 import { BottomSheet } from '../common/BottomSheet';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { showToast } from '../common/Toast';
@@ -35,6 +36,7 @@ const field = 'mt-1.5 w-full rounded-xl border border-gray-200 dark:border-white
 export function AiConnection() {
   const [link, setLink] = useState(loadServerLink);
   const [connections, setConnections] = useState<Connection[] | null>(null);
+  const [pushStatus, setPushStatus] = useState<ServerPushStatus | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [confirm, setConfirm] = useState<'replace' | 'delete' | Connection | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,7 +53,11 @@ export function AiConnection() {
     if (!token) return;
     let active = true;
     const load = () => {
-      if (!document.hidden) void loadStatus().then(status => { if (active && status) setConnections(status.connections); }).catch(() => {});
+      if (document.hidden) return;
+      void loadStatus().then(status => { if (active && status) setConnections(status.connections); }).catch(() => {});
+      if (isWebPushSupported()) {
+        void loadPushStatus().then(status => { if (active && status) setPushStatus(status); }).catch(() => {});
+      }
     };
     load();
     document.addEventListener('visibilitychange', load);
@@ -101,6 +107,38 @@ export function AiConnection() {
                 await syncNow();
                 if (!loadServerLink()?.problem) showToast(t('동기화했습니다.'), 'success');
               })}>{t(busy ? '처리 중...' : '지금 동기화')}</button>}
+
+        {link.problem !== 'signed_out' && isWebPushSupported() && pushStatus?.configured && pushStatus.publicKey && (
+          <div className="space-y-2 border-t border-line-subtle pt-4">
+            <button
+              type="button"
+              disabled={busy}
+              className={`${quiet} flex w-full items-center justify-center gap-2`}
+              onClick={() => void run(async () => {
+                if (pushStatus.subscribed) {
+                  const saved = getSavedPushSubscription();
+                  await deleteServerPushSubscription(saved?.endpoint).catch(() => {});
+                  await unsubscribeWebPush();
+                  setPushStatus({ ...pushStatus, subscribed: false });
+                  showToast(t('AI 푸시 알림을 껐습니다.'), 'info');
+                } else {
+                  const sub = await subscribeWebPush(pushStatus.publicKey!);
+                  if (!sub) {
+                    showToast(t('알림 권한이 허용되지 않았습니다.'), 'error');
+                    return;
+                  }
+                  await saveServerPushSubscription(sub);
+                  setPushStatus({ ...pushStatus, subscribed: true });
+                  showToast(t('AI 푸시 알림을 켰습니다.'), 'success');
+                }
+              })}
+            >
+              {pushStatus.subscribed ? <BellOff size={16} aria-hidden="true" /> : <Bell size={16} aria-hidden="true" />}
+              {t(pushStatus.subscribed ? 'AI 푸시 알림 끄기' : 'AI 푸시 알림 켜기')}
+            </button>
+            <p className="text-xs leading-relaxed text-ink-secondary">{t('앱을 닫아 두어도 AI가 운동 초안을 보내거나 요청을 남기면 알림을 받습니다.')}</p>
+          </div>
+        )}
 
         {link.problem !== 'signed_out' && <div className="space-y-2 border-t border-line-subtle pt-4">
           <button type="button" className={`${quiet} flex w-full items-center justify-center gap-2`} onClick={() => void copy(connectionGuide(link))}><Copy size={16} aria-hidden="true" />{t('AI 앱 연결 방법 복사')}</button>

@@ -8,6 +8,7 @@ import { EXERCISES_DATABASE } from '../../data/exercises';
 import { DISCOVERY_ADDITIONS } from '../../data/discoveryAdditions';
 import { ADDITIONAL_MACHINES } from '../../data/additionalMachines';
 import { buildExerciseUsage, isCoreExercise, rankExercises } from '../../utils/exerciseDiscovery';
+import { recommendAlternativeExercises } from '../../utils/exerciseAlternatives';
 import { loadCustomExercises, loadSavedSessions } from '../../utils/storage';
 import { loadGymProfile, GYM_EQUIPMENT_CHANGE_EVENT, GymEquipmentProfile, GymMachineConfig, getExerciseConfigs, isExerciseInGymProfile, countGymEquipment } from '../../utils/gymStorage';
 import { CreateCustomExerciseModal } from './CreateCustomExerciseModal';
@@ -28,6 +29,8 @@ interface AddExerciseModalProps {
   targetCategories?: Category[];
   targetPartIds?: string[];
   replacementTitle?: string;
+  replacementSource?: Exercise;
+  excludeExerciseIds?: string[];
 }
 
 const BASE_CATEGORIES: { id: Category | 'all'; label: string }[] = [
@@ -51,6 +54,8 @@ export const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
   targetCategories,
   targetPartIds,
   replacementTitle,
+  replacementSource,
+  excludeExerciseIds,
 }) => {
   const hasTargets = Boolean(targetCategories && targetCategories.length > 0);
   const [searchQuery, setSearchQuery] = useState('');
@@ -173,6 +178,16 @@ export const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
   }, [gymProfile, allExercises]);
 
   const rankedExercises = useMemo(() => rankExercises(allExercises, cleanQuery, usage, gymEquipmentIds), [allExercises, cleanQuery, usage, gymEquipmentIds]);
+  const alternatives = useMemo(() => {
+    if (!isOpen || !replacementSource) return [];
+    const exclude = new Set(excludeExerciseIds || []);
+    return recommendAlternativeExercises(replacementSource, allExercises, {
+      history: loadSavedSessions(),
+      gymEquipmentIds,
+      excludeIds: exclude,
+      limit: 5,
+    });
+  }, [isOpen, replacementSource, excludeExerciseIds, allExercises, gymEquipmentIds]);
 
   if (!isOpen) return null;
   const filteredByCategory = rankedExercises.filter((ex) => {
@@ -285,6 +300,30 @@ export const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
               </button>
             )}
           </form>
+
+          {replacementSource && !cleanQuery && alternatives.length > 0 && (
+            <div className="space-y-1.5 pt-1" data-alternative-recommendations>
+              <p className="text-[11px] font-bold text-accent flex items-center gap-1">
+                <Target size={12} />
+                {t('바로 바꿀 수 있는 대체 종목')}
+              </p>
+              <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+                {alternatives.map(alt => (
+                  <button
+                    key={alt.exercise.id}
+                    type="button"
+                    onClick={() => onSelect(alt.exercise, getExerciseEquipment(alt.exercise), undefined, undefined, alt.exercise.loadType, alt.lastUnit)}
+                    className="shrink-0 min-w-[140px] max-w-[200px] text-left rounded-2xl bg-white dark:bg-[#1E1B24] border border-accent/25 hover:border-accent px-3 py-2 transition active:scale-95"
+                  >
+                    <p className="text-xs font-bold text-ink-primary truncate">{displayExercise(alt.exercise)}</p>
+                    <p className="text-[10px] text-ink-secondary truncate mt-0.5">
+                      {alt.lastWeight ? `${t('최근')} ${alt.lastWeight}${alt.lastUnit || 'kg'} × ${alt.lastReps}` : t(alt.inGym ? '내 헬스장 보유' : '유사 근육')}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <button type="button" aria-expanded={filtersOpen} aria-controls="exercise-picker-filters" onClick={() => setFiltersOpen(open => !open)} className="min-h-[36px] text-xs font-semibold text-accent dark:text-accent-300">
             {t(filtersOpen ? "필터 접기" : "필터 펼치기")}

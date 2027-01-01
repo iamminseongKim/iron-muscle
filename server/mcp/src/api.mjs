@@ -26,7 +26,7 @@ function workoutEvent({ id, type, workout }) {
 }
 
 /** API used by the Iron Muscle app. AI tokens are not accepted here, and device tokens are not accepted by /mcp. */
-export function createApi({ db, commands, webhooks, mcpUrl, serverVersion, readBody, sendJson, mayAttemptLogin }) {
+export function createApi({ db, commands, webhooks, push, mcpUrl, serverVersion, readBody, sendJson, mayAttemptLogin }) {
   const summary = row => row && {
     revision: row.revision,
     updatedAt: new Date(row.updated_at).toISOString(),
@@ -138,6 +138,25 @@ export function createApi({ db, commands, webhooks, mcpUrl, serverVersion, readB
         return reply(200, { ok: true });
       }
 
+      case 'GET push':
+        return reply(200, {
+          configured: Boolean(push?.configured),
+          publicKey: push?.publicKey || null,
+          subscribed: Boolean(push?.hasDeviceSubscription(user.id, device.id)),
+        });
+
+      case 'PUT push': {
+        const body = await json(LOGIN_LIMIT);
+        if (!push?.save(user.id, device.id, body.subscription)) return fail(400, 'invalid_subscription');
+        return reply(200, { ok: true, subscribed: true });
+      }
+
+      case 'DELETE push': {
+        const body = await json(LOGIN_LIMIT);
+        push?.remove(user.id, device.id, body.endpoint);
+        return reply(200, { ok: true, subscribed: false });
+      }
+
       case 'DELETE connections/:id':
         db.prepare('delete from webhooks where user_id = ? and client_id = ?').run(user.id, id);
         commands.cancelFrom(user.id, id);
@@ -151,6 +170,7 @@ export function createApi({ db, commands, webhooks, mcpUrl, serverVersion, readB
           db.prepare('delete from commands where user_id = ?').run(user.id);
           db.prepare('delete from records where user_id = ?').run(user.id);
           db.prepare('delete from webhooks where user_id = ?').run(user.id);
+          db.prepare('delete from push_subscriptions where user_id = ?').run(user.id);
           db.prepare('delete from events where user_id = ?').run(user.id);
           db.prepare('delete from devices where user_id = ?').run(user.id);
           db.prepare('delete from oidc where account_id = ?').run(user.id);

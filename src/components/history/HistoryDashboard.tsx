@@ -12,6 +12,7 @@ import {
 } from '../../utils/calculations';
 import { GrowthExercisePicker } from './GrowthExercisePicker';
 import { buildGrowthExerciseOptions } from '../../utils/growthExercises';
+import { MuscleRecoveryHeatmap } from './MuscleRecoveryHeatmap';
 import { loadCustomExercises, loadSavedSessions } from '../../utils/storage';
 import { ConditionIcon } from '../common/ConditionIcon';
 
@@ -99,6 +100,12 @@ export const HistoryDashboard: React.FC<HistoryDashboardProps> = ({ weightUnit =
               </p>
             </div>
           </div>
+
+          {/* 근육 회복도 · 주간 유효 볼륨 히트맵 */}
+          <MuscleRecoveryHeatmap
+            history={history}
+            catalog={exerciseOptions.map(option => option.exercise)}
+          />
 
           {/* 🚀 종목별 통합 성장 지표 (Cross-Brand Growth) */}
           <div className="soft-surface p-4 bg-white dark:bg-[#1E1B24] space-y-3">

@@ -9,6 +9,8 @@ import { RotateCcw, ZoomIn, ZoomOut, ChevronUp, ChevronDown } from 'lucide-react
 interface HumanMuscle3DViewerProps {
   primaryMuscles?: MuscleTarget[];
   secondaryMuscles?: MuscleTarget[];
+  muscleColors?: Partial<Record<MuscleTarget, string>>;
+  hideDefaultLegend?: boolean;
   activeMuscleFilter?: MuscleTarget | null;
   onSelectMuscle?: (muscle: MuscleTarget) => void;
   height?: string;
@@ -17,13 +19,13 @@ interface HumanMuscle3DViewerProps {
 }
 type View = 'front' | 'back' | 'both';
 export const HumanMuscle3DViewer: React.FC<HumanMuscle3DViewerProps> = ({
-  primaryMuscles = [], secondaryMuscles = [], activeMuscleFilter = null,
+  primaryMuscles = [], secondaryMuscles = [], muscleColors, hideDefaultLegend = false, activeMuscleFilter = null,
   onSelectMuscle, height = '480px', showControls = true, isDark = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<{ view: (view: View) => void; zoom: (scale: number) => void; panY: (delta: number) => void; reset: () => void; clearSelection: () => void; paint: () => void }>();
-  const propsRef = useRef({ primaryMuscles, secondaryMuscles, activeMuscleFilter, onSelectMuscle, isDark });
-  propsRef.current = { primaryMuscles, secondaryMuscles, activeMuscleFilter, onSelectMuscle, isDark };
+  const propsRef = useRef({ primaryMuscles, secondaryMuscles, muscleColors, activeMuscleFilter, onSelectMuscle, isDark });
+  propsRef.current = { primaryMuscles, secondaryMuscles, muscleColors, activeMuscleFilter, onSelectMuscle, isDark };
   const [view, setView] = useState<View>('both');
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -84,11 +86,22 @@ export const HumanMuscle3DViewer: React.FC<HumanMuscle3DViewerProps> = ({
       scene.background = new THREE.Color(p.isDark ? 0x151519 : 0xf3f5f8);
       parts.forEach(({ mesh, target, neutral }) => {
         const chosen = target && (p.onSelectMuscle ? p.activeMuscleFilter === target : selectedTarget === target);
+        const mappedColor = target && p.muscleColors ? p.muscleColors[target] : undefined;
         const primary = target && (p.primaryMuscles.includes(target) || target === 'chest_upper' && p.primaryMuscles.includes('chest'));
         const secondary = target && p.secondaryMuscles.includes(target);
-        mesh.material.color.setHex(chosen ? 0x328bff : primary ? 0xff2d55 : secondary ? 0xff9500 : neutral);
-        mesh.material.emissive.setHex(chosen ? 0x092040 : 0x000000);
-        mesh.userData.highlight = chosen ? 'selected' : primary ? 'primary' : secondary ? 'secondary' : 'none';
+        if (chosen) {
+          mesh.material.color.setHex(0x328bff);
+          mesh.material.emissive.setHex(0x092040);
+          mesh.userData.highlight = 'selected';
+        } else if (mappedColor) {
+          mesh.material.color.set(mappedColor);
+          mesh.material.emissive.setHex(0x000000);
+          mesh.userData.highlight = 'heatmap';
+        } else {
+          mesh.material.color.setHex(primary ? 0xff2d55 : secondary ? 0xff9500 : neutral);
+          mesh.material.emissive.setHex(0x000000);
+          mesh.userData.highlight = primary ? 'primary' : secondary ? 'secondary' : 'none';
+        }
       });
     };
     apiRef.current = {
@@ -192,14 +205,14 @@ export const HumanMuscle3DViewer: React.FC<HumanMuscle3DViewerProps> = ({
 
   const muscleSignature = `${primaryMuscles.join(',')}|${secondaryMuscles.join(',')}`;
   useEffect(() => { apiRef.current?.clearSelection(); }, [muscleSignature]);
-  useEffect(() => { apiRef.current?.paint(); }, [primaryMuscles, secondaryMuscles, activeMuscleFilter, isDark]);
+  useEffect(() => { apiRef.current?.paint(); }, [primaryMuscles, secondaryMuscles, muscleColors, activeMuscleFilter, isDark]);
   const displayedTarget = onSelectMuscle ? activeMuscleFilter : selected;
   const chooseView = (mode: View) => { setView(mode); apiRef.current?.view(mode); };
   return (
     <section aria-label={t("통합 3D 근육 해부도")} className="rounded-2xl overflow-hidden border border-black/5 dark:border-white/10 bg-[#F3F5F8] dark:bg-[#151519]">
-      <div className="px-3 pt-3 flex flex-wrap gap-3 text-xs text-gray-600 dark:text-gray-300">
+      {!hideDefaultLegend && <div className="px-3 pt-3 flex flex-wrap gap-3 text-xs text-gray-600 dark:text-gray-300">
         <span><span className="text-[#FF2D55]">●</span> {t("주동근")}</span><span><span className="text-[#FF9500]">●</span> {t("협응근")}</span><span><span className="text-[#328bff]">●</span> {t("선택 근육")}</span>
-      </div>
+      </div>}
       <div className="relative" style={{ height }}>
         <div ref={containerRef} role="img" aria-label={view === 'both' ? t('동일한 3D 인체의 전면과 후면') : t('드래그로 회전하고 두 손가락으로 확대하는 인체')} className="absolute inset-0 touch-none" />
         {status !== 'ready' && <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#F3F5F8] dark:bg-[#151519] p-5 text-center text-sm text-gray-500" role="status">

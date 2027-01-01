@@ -1,5 +1,6 @@
 import { showToast } from '../../components/common/Toast';
 import { t } from '../../i18n';
+import { notifyAiEvent } from '../../utils/aiNotifications';
 import { runCommand } from './commands';
 import { loadServerLink, reportServerProblem, request, ServerError, SYNC_CHANGE, syncNow, type ServerLink } from './serverSync';
 
@@ -30,7 +31,11 @@ export async function handleRemoteCommand(link: ServerLink, command: RemoteComma
     } catch (error) { outcome = { ok: false, error: error instanceof Error ? error.message : 'The app could not run this.' }; }
     try { localStorage.setItem(LOG, JSON.stringify([{ id: command.id, ok: outcome.ok, error: outcome.error }, ...applied()].slice(0, 50))); } catch { /* The command itself is already stored. */ }
     if (label) {
-      showToast(`${command.source} · ${t(label)}`, 'success');
+      const summary = `${command.source} · ${t(label)}`;
+      showToast(summary, 'success');
+      if (typeof document !== 'undefined' && document.hidden) {
+        void notifyAiEvent(`cmd:${command.id}`, t('AI 에이전트 작업 완료'), summary, 'iron-ai-command');
+      }
       // Upload first so that the AI app's next read already includes this change.
       await Promise.race([syncNow(), new Promise(resolve => setTimeout(resolve, SYNC_WAIT_MS))]);
     }

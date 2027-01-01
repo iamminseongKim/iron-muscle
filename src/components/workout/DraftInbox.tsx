@@ -5,6 +5,7 @@ import { getLanguage, t } from '../../i18n';
 import { loadDrafts, loadServerLink, resolveDraft, ServerDraft, SYNC_CHANGE } from '../../services/sync/serverSync';
 import type { WorkoutSession } from '../../types/workout';
 import { loadCustomExercises } from '../../utils/storage';
+import { notifyAiEvent } from '../../utils/aiNotifications';
 import { RoutinePreviewModal } from './RoutinePreviewModal';
 
 /** Workouts sent by connected AI apps. Nothing starts until the user has reviewed the preview. */
@@ -25,7 +26,21 @@ export function DraftInbox({ onStart }: { onStart: (session: WorkoutSession) => 
     if (!token) return;
     let active = true;
     // Offline is normal here: the start screen works without the server.
-    const load = () => { if (!document.hidden) void loadDrafts().then(items => { if (active) setDrafts(items); }).catch(() => {}); };
+    const load = () => {
+      if (document.hidden) return;
+      void loadDrafts().then(items => {
+        if (!active) return;
+        items.forEach(draft => {
+          void notifyAiEvent(
+            `draft:${draft.id}`,
+            t('AI 운동 초안 도착'),
+            `${draft.source} · ${draft.workout.title}`,
+            `iron-ai-draft-${draft.id}`,
+          );
+        });
+        setDrafts(items);
+      }).catch(() => {});
+    };
     load();
     document.addEventListener('visibilitychange', load);
     return () => { active = false; document.removeEventListener('visibilitychange', load); };
