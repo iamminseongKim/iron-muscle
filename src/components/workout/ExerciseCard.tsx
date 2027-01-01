@@ -1,4 +1,4 @@
-import type { SetProgress } from '../../utils/adaptiveTraining';
+import { targetTempo, type SetProgress } from '../../utils/adaptiveTraining';
 import { getExerciseEquipment } from '../../utils/equipment';
 import { displayExercise, displayMuscle, displayExerciseInstructions, getLanguage as exerciseLanguage } from '../../i18n';
 import { t } from '../../i18n';
@@ -125,6 +125,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
   const handleAddSet = () => {
     const lastSet = exerciseItem.sets[exerciseItem.sets.length - 1];
     const defaultWeight = isAssisted ? -20 : 20;
+    const tempo = lastSet && targetTempo(lastSet);
     const newSet: WorkoutSet = {
       id: 'set-' + Date.now(),
       setNumber: exerciseItem.sets.length + 1,
@@ -143,7 +144,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
       plannedSetType: lastSet?.plannedSetType ?? lastSet?.setType,
       targetRpe: lastSet?.targetRpe,
       targetRir: lastSet?.targetRir,
-      plannedTempo: lastSet?.plannedTempo ? { ...lastSet.plannedTempo } : undefined,
+      plannedTempo: tempo ? { ...tempo } : undefined,
       plannedNotes: lastSet?.plannedNotes,
       previousWeight: lastSet?.weight,
       previousReps: lastSet?.reps,

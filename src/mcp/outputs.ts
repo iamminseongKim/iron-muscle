@@ -19,10 +19,12 @@ const group = object({
   id: about(text, 'Matches exercises[].groupId.'), type: about(orNull(text), 'superset, compound, or giant'), label: orNull(text),
   restSeconds: about(orNull(count), 'Planned rest after each round. null when it differs between exercises.'), exerciseItemIds: list(text),
 }, ['id', 'type']);
-const set = object({ id: text, setNumber: count, weight: about(amount, 'In the weightUnit of the exercise.'), reps: count, completed: yes, rpe: orNull(amount), side: text, setType: text, plannedRestSeconds: amount });
+const tempo = object({ eccentric: amount, pause: amount, concentric: amount });
+const set = object({ id: text, setNumber: count, weight: about(amount, 'In the weightUnit of the exercise.'), reps: count, completed: yes, rpe: orNull(amount), targetRpe: amount, tempo: about(tempo, 'Performed.'), plannedTempo: about(tempo, 'Target.'), side: text, setType: text, plannedRestSeconds: amount });
 const exercise = object({
   id: about(text, 'exerciseItemId'), exerciseId: text, displayName: text, equipmentType: text, loadType: orNull(text), weightUnit: orNull(unit), executionMode: text,
   machineBrand: text, machineConfigId: text, machineSetting: text, notes: text, groupId: text, groupType: text, groupLabel: text, sets: list(set),
+  setCount: about(count, 'In a summary.'), completedSetCount: count, done: about(yes, 'Every set is completed.'),
 });
 const workout = object({ id: text, title: text, date: text, startTime: text, durationSeconds: amount, completed: yes, notes: text, groups: list(group), exercises: list(exercise) });
 const routine = object({
@@ -50,7 +52,7 @@ const draft = {
 const command = (properties: Record<string, Schema> = {}) => object({
   ...properties, commandId: about(text, 'Present while the phone has not answered. Use get_command_status.'), status: text, appOnline: yes, message: text,
 });
-const changed = command({ workout, unresolvedMachines: list(machineIssue), note: text, nextInRound: object({ exerciseItemId: text, setId: text }) });
+const changed = command({ workout, workoutId: about(text, 'With changedOnly.'), changedExercises: about(list(exercise), 'With changedOnly, instead of workout.'), unresolvedMachines: list(machineIssue), note: text, nextInRound: object({ exerciseItemId: text, setId: text }) });
 const deleted = command({ deleted: {}, restorable: text });
 const gym = command({ gymProfile });
 const settings = command({ weightUnit: unit, theme: text, accent: text, language: text, sound: yes, vibration: yes, keepAwake: yes, feedback: yes, detailedFeedback: yes, suggestions: yes });
@@ -60,13 +62,13 @@ export const OUTPUT_SCHEMAS: Record<string, Schema> = {
   list_workouts: object({ dataAsOf, count, workouts: list(object({ id: text, title: text, date: text, completed: yes, durationSeconds: amount, exerciseCount: count, totalSets: count, totalVolumeKg: amount, averageRpe: orNull(amount) }, ['id', 'title', 'date'])) }, ['count', 'workouts']),
   get_workout_detail: { ...workout, properties: { ...workout.properties, summary: object(), feedback: orNull(feedback) }, required: ['id', 'title', 'date', 'exercises', 'groups'] },
   get_progress_summary: object({ dataAsOf, exerciseId: text, displayName: text, sessionCount: count, totalVolumeKg: amount, sessions: list(object({ sessionId: text, date: text, title: text, totalVolumeKg: amount }, ['sessionId', 'date'])) }, ['sessions']),
-  get_active_workout: command({ activeSession: orNull(workout) }),
+  get_active_workout: command({ activeSession: orNull({ ...workout, properties: { ...workout.properties, currentExerciseItemId: about(orNull(text), 'In a summary: the only exercise with sets.') } }) }),
   get_gym_profile: object({ gymProfile }, ['gymProfile']),
   list_routines: object({ count, routines: list(routine) }, ['count', 'routines']),
   get_routine: object({ dataAsOf, routine }, ['routine']),
   get_exercise_history: object({
-    dataAsOf, exerciseId: text, displayName: text, machineBrand: about(text, 'The brand filter, when one was sent.'), totalSessions: count, assisted: text,
-    machines: about(list(object({ machineBrand: orNull(text), weightUnit: unit, loadType: orNull(text), sessions: count, lastDate: text }, ['machineBrand', 'weightUnit', 'sessions'])), 'Every machine this exercise was done on, without the brand filter.'),
+    dataAsOf, exerciseId: text, displayName: text, machineBrand: about(text, 'The brand filter, when one was sent.'), machineConfigId: about(text, 'The machine filter, when one was sent.'), totalSessions: count, assisted: text,
+    machines: about(list(object({ machineBrand: orNull(text), weightUnit: unit, loadType: orNull(text), sessions: count, lastDate: text, machineConfigIds: about(list(text), 'Registered machines among them.') }, ['machineBrand', 'weightUnit', 'sessions'])), 'Every machine this exercise was done on, without the filters.'),
     personalRecords: object({ heaviestSet: best, bestEstimated1Rm: best }),
     estimated1RmTrend: object({ changeKg: orNull(amount), points: list(object({ date: text, estimated1RmKg: amount })) }),
     sessions: list(object({

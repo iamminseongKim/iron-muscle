@@ -23,7 +23,7 @@ import { SessionNotesModal } from './SessionNotesModal';
 import { RpeGuideModal } from './RpeGuideModal';
 import { RestTimerModal } from './RestTimerModal';
 import { AdaptiveSessionPanel } from './AdaptiveSessionPanel';
-import { getRestAfterSets, startWorkoutSet, recordSetRevision, getSetProgress, cancelWorkoutSetStart } from '../../utils/adaptiveTraining';
+import { getRestAfterSets, startWorkoutSet, recordSetRevision, getSetProgress, cancelWorkoutSetStart, targetTempo } from '../../utils/adaptiveTraining';
 import { suggestNextSet } from '../../utils/adaptiveAnalysis';
 import { loadAdaptiveSettings, ADAPTIVE_SETTINGS_CHANGE } from '../../utils/adaptiveSettings';
 import { ExerciseGroupModal } from './ExerciseGroupModal';
@@ -1108,6 +1108,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
                         const nextSet = nextRound?.items.find(r => r.exercise.id === item.id)?.set
                           ?? item.sets.find(s => !s.completed);
                         const unit = item.weightUnit || session.weightUnit || 'kg';
+                        const tempo = nextSet && targetTempo(nextSet);
                         const name = displayExercise(resolveRecordedExercise(item));
                         return (
                           <div key={item.id} className="relative flex items-start justify-between gap-2">
@@ -1121,6 +1122,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
                                   {nextRound ? `${t('다음')} ${nextRound.number}R · ` : ''}
                                   <strong className="text-ink-primary">{nextSet.weight}{unit} × {nextSet.reps}{t('회')}</strong>
                                   {typeof nextSet.targetRpe === 'number' ? ` · RPE ${nextSet.targetRpe}` : ''}
+                                  {tempo && <span data-target-tempo> · {t('목표 템포')} {tempo.eccentric}-{tempo.pause}-{tempo.concentric}{t('초')}</span>}
                                 </p>
                               ) : (
                                 <p className="text-xs text-ink-secondary mt-0.5">{t('모든 세트 완료')}</p>

@@ -4,6 +4,11 @@ export function isWorkingSet(set: WorkoutSet): boolean {
   return set.setType !== undefined && ['WORKING', 'TOP_SET', 'BACK_OFF', 'DROP_SET'].includes(set.setType);
 }
 
+/** Sets that AI apps added before 3.61.0 keep their target in `tempo`, which otherwise means the performed tempo. */
+export function targetTempo(set: WorkoutSet): WorkoutSet['tempo'] {
+  return set.plannedTempo ?? (set.completed ? undefined : set.tempo);
+}
+
 export function actualRpe(set: WorkoutSet): number | null {
   return set.completed && (set.provenance === 'recorded' || set.rpeSource === 'recorded') && typeof set.rpe === 'number' && Number.isFinite(set.rpe) ? set.rpe : null;
 }

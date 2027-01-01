@@ -3,6 +3,7 @@ import { Check, ChevronRight, Flame, Play, X, Zap } from 'lucide-react';
 import { FailureType, WorkoutExercise } from '../../types/workout';
 import { displayExercise, t } from '../../i18n';
 import { resolveRecordedExercise } from '../../utils/exerciseResolver';
+import { targetTempo } from '../../utils/adaptiveTraining';
 import { isAssistedExercise } from '../../utils/calculations';
 import { currentRound, type GroupRound, type RoundItem, type RoundSurvey } from '../../utils/workoutGroups';
 import { RpeSlider } from './RpeSlider';
@@ -116,6 +117,7 @@ export const GroupRoundModal: React.FC<GroupRoundModalProps> = ({ rounds, askSur
                 const base = resolveRecordedExercise(ex);
                 const unit = ex.weightUnit || 'kg';
                 const draft = draftOf(item);
+                const tempo = targetTempo(set);
 
                 return (
                   <div
@@ -138,6 +140,13 @@ export const GroupRoundModal: React.FC<GroupRoundModalProps> = ({ rounds, askSur
                         </span>
                       )}
                     </div>
+
+                    {(set.targetRpe !== undefined || tempo) && (
+                      <div className="flex flex-wrap gap-1 text-[11px] font-bold">
+                        {set.targetRpe !== undefined && <span data-target-rpe className="rounded-md bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 text-amber-800 dark:text-amber-200">{t('목표 RPE')} {set.targetRpe}</span>}
+                        {tempo && <span data-target-tempo className="rounded-md bg-cyan-50 dark:bg-cyan-950/40 px-1.5 py-0.5 text-cyan-800 dark:text-cyan-200">{t('목표 템포')} {tempo.eccentric}-{tempo.pause}-{tempo.concentric}{t('초')}</span>}
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-2 gap-2.5">
                       <label className="block text-[11px] font-semibold text-ink-secondary">

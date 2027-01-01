@@ -12,6 +12,7 @@ const tempo = { type: 'object', description: 'Seconds per phase.', properties: {
 
 const workoutId = string('A finished workout to edit (id from list_workouts). Omit for the workout in progress.');
 const exerciseItemId = string('exercises[].id inside the workout. This is not the catalog exerciseId.');
+const changedOnly = flag('Return only the exercises this changed (changedExercises) instead of the whole workout. Use it to keep the answer short.');
 const setId = string('exercises[].sets[].id inside the workout.');
 const plan = { type: 'object', description: 'One workout in the format from get_workout_import_guide. Use exerciseId values from search_exercises.' };
 const exercises = list({ type: 'object' }, 'Exercises in the get_workout_import_guide format (exerciseId, sets, reps, weight, weightUnit, restSeconds, machineBrand, groupId, ...).');
@@ -21,7 +22,8 @@ const setFields = {
   weight: number('In the exercise’s own weight unit.', -2000, 2000),
   reps: { type: 'integer', minimum: 0, maximum: 1000 },
   rpe: { type: ['number', 'null'], description: 'Performed RPE, 6-10 in 0.5 steps.' },
-  tempo,
+  tempo: { ...tempo, description: 'Seconds per phase. Target tempo of a set that is not completed, performed tempo of a completed one.' },
+  plannedTempo: { ...tempo, description: 'Target tempo, whether or not the set is completed.' },
   comment: string('Note on the performed set.'),
   side: oneOf(['left', 'right', 'both'], 'Recorded side.'),
   setType: oneOf(['WARMUP', 'ACTIVATION', 'WORKING', 'TOP_SET', 'BACK_OFF', 'DROP_SET', 'UNSPECIFIED'], 'Set type.'),
@@ -67,9 +69,9 @@ export const CONTROL_TOOLS: McpToolDefinition[] = [
   tool('delete', 'cancel_workout', 'Stop the workout in progress without saving it to history. It stays in the trash for 30 days.'),
   tool('change', 'pause_workout', 'Pause the workout clock. The app shows its lock screen until the workout resumes.'),
   tool('change', 'resume_workout', 'Resume a paused workout.'),
-  tool('change', 'start_set', 'Mark a set as started. It must be the next incomplete set of its exercise.', { setId }, ['setId']),
-  tool('change', 'complete_set', 'Mark a set as completed, optionally recording what was performed, and start the rest timer. In a group the timer starts after the last exercise of the round; before that the result has nextInRound. During a workout ask for RPE and tempo at most; the rest can wait for save_session_feedback.', { setId, ...setFields, startRestTimer: flag('Default true.') }, ['setId']),
-  tool('change', 'undo_set', 'Return a started or completed set to not started.', { setId }, ['setId']),
+  tool('change', 'start_set', 'Mark a set as started. It must be the next incomplete set of its exercise.', { setId, changedOnly }, ['setId']),
+  tool('change', 'complete_set', 'Mark a set as completed, optionally recording what was performed, and start the rest timer. In a group the timer starts after the last exercise of the round; before that the result has nextInRound. During a workout ask for RPE and tempo at most; the rest can wait for save_session_feedback.', { setId, ...setFields, startRestTimer: flag('Default true.'), changedOnly }, ['setId']),
+  tool('change', 'undo_set', 'Return a started or completed set to not started.', { setId, changedOnly }, ['setId']),
   tool('change', 'replace_exercise', 'Replace the remaining sets of an exercise in the current workout with another exercise. Completed sets stay with the original.', {
     exerciseItemId, exerciseId: string('Catalog exercise id.'), equipmentType: oneOf(EQUIPMENT, 'Equipment.'), loadType: oneOf(LOAD, 'Load type.'), weightUnit: oneOf(['kg', 'lbs'], 'Unit.'), reason: string('Reason.'),
   }, ['exerciseItemId', 'exerciseId']),
@@ -80,20 +82,20 @@ export const CONTROL_TOOLS: McpToolDefinition[] = [
   tool('change', 'update_workout', 'Change workout details. date, startTime, and durationMinutes apply to finished workouts only.', {
     workoutId, ...sessionFields, date: string('YYYY-MM-DD'), startTime: string('ISO 8601 date and time.'), durationMinutes: number('Duration.', 0, 1440),
   }),
-  tool('change', 'add_exercises', 'Add exercises to a workout. In a finished workout the sets are recorded as completed.', { workoutId, exercises, groups }, ['exercises']),
+  tool('change', 'add_exercises', 'Add exercises to a workout. In a finished workout the sets are recorded as completed.', { workoutId, exercises, groups, changedOnly }, ['exercises']),
   tool('change', 'update_exercise', 'Change an exercise inside a workout. Changing weightUnit converts its weights. Send null to clear a field.', {
     workoutId, exerciseItemId, notes: string('Exercise notes.'), weightUnit: oneOf(['kg', 'lbs'], 'Unit.'), executionMode: oneOf(['bilateral', 'unilateral', 'alternating'], 'How sides are recorded.'),
     loadType: oneOf(LOAD, 'Load type.'), machineBrand: string('Only if the user named it.'), machineSetting: string('Seat, pad, or pin setting.'), machineConfigId: string('gymId:configId from get_gym_profile.'), weightIncrement: number('Weight step.', 0.01, 100),
-    feedback: { type: 'object', description: 'stimulus 1-5, fatigue 1-5, compensation, painLocation, painIntensity 0-10, notes.' },
+    feedback: { type: 'object', description: 'stimulus 1-5, fatigue 1-5, compensation, painLocation, painIntensity 0-10, notes.' }, changedOnly,
   }, ['exerciseItemId']),
   tool('delete', 'remove_exercise', 'Remove an exercise from a workout. It stays in the trash for 30 days.', { workoutId, exerciseItemId }, ['exerciseItemId']),
   tool('change', 'reorder_exercise', 'Move an exercise before or after another one. Grouped exercises move together.', { workoutId, exerciseItemId, targetExerciseItemId: string('Exercise to move next to.'), placement: oneOf(['before', 'after'], 'Default before.') }, ['exerciseItemId', 'targetExerciseItemId']),
   tool('change', 'group_exercises', 'Link two or more exercises as a superset, compound set, or giant set.', { workoutId, exerciseItemIds: list({ type: 'string' }, 'exercises[].id values. They are grouped in workout order and moved next to each other.'), groupType: oneOf(['superset', 'compound', 'giant'], 'Group type.') }, ['exerciseItemIds', 'groupType']),
   tool('change', 'ungroup_exercise', 'Take an exercise out of its group.', { workoutId, exerciseItemId }, ['exerciseItemId']),
-  tool('change', 'add_sets', 'Add sets to an exercise. Missing values follow adjacent set. Optionally pass beforeSetId or afterSetId to insert in place (cannot insert before completed or active sets). In a finished workout the sets are recorded as completed.', { workoutId, exerciseItemId, beforeSetId: string('Insert before this set ID.'), afterSetId: string('Insert after this set ID.'), sets: list({ type: 'object', properties: setFields }, 'One object per set.') }, ['exerciseItemId', 'sets']),
-  tool('change', 'reorder_sets', 'Reorder pending sets inside an exercise. Completed or active sets must stay at their original positions.', { workoutId, exerciseItemId, setIds: list({ type: 'string' }, 'All set IDs of the exercise in the new order.') }, ['exerciseItemId', 'setIds']),
-  tool('change', 'update_set', 'Change recorded or planned values of a set without changing whether it is completed. Send null to clear a field.', { workoutId, setId, ...setFields }, ['setId']),
-  tool('delete', 'remove_set', 'Remove a set. It stays in the trash for 30 days.', { workoutId, setId }, ['setId']),
+  tool('change', 'add_sets', 'Add sets to an exercise. Missing weight, reps, side, and rest follow the adjacent set; send targetRpe and tempo for each set that has them. Optionally pass beforeSetId or afterSetId to insert in place (cannot insert before completed or active sets). In a finished workout the sets are recorded as completed.', { workoutId, exerciseItemId, beforeSetId: string('Insert before this set ID.'), afterSetId: string('Insert after this set ID.'), sets: list({ type: 'object', properties: setFields }, 'One object per set.'), changedOnly }, ['exerciseItemId', 'sets']),
+  tool('change', 'reorder_sets', 'Reorder pending sets inside an exercise. Completed or active sets must stay at their original positions.', { workoutId, exerciseItemId, setIds: list({ type: 'string' }, 'All set IDs of the exercise in the new order.'), changedOnly }, ['exerciseItemId', 'setIds']),
+  tool('change', 'update_set', 'Change recorded or planned values of a set without changing whether it is completed. Send null to clear a field.', { workoutId, setId, ...setFields, changedOnly }, ['setId']),
+  tool('delete', 'remove_set', 'Remove a set. It stays in the trash for 30 days.', { workoutId, setId, changedOnly }, ['setId']),
 
   // History
   tool('change', 'log_workout', 'Record a workout the user already did, without starting it. All sets are saved as completed.', {

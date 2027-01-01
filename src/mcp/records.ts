@@ -49,7 +49,7 @@ export const RECORD_TOOLS: McpToolDefinition[] = [
     mode: oneOf(['merge', 'replace'], 'merge (default) keeps the fields that are not sent. replace drops them.'),
   }, ['date'])),
   tool(true, 'get_daily_condition', 'Read the saved condition of one date, or of recent days, newest first.', object({ date: dateText('One day'), days: integer('Recent days, ignored when date is given.', 1, 90, 7) })),
-  tool(false, 'save_session_feedback', 'Save what the user answered about a finished workout. RPE and tempo are recorded during the workout, so ask about the rest afterwards and only what matters. Correct recorded sets with update_set instead.', object({
+  tool(false, 'save_session_feedback', 'Save what the user answered about a finished workout. RPE and tempo are recorded during the workout, so ask about the rest afterwards and only what matters. For a note on one exercise, send exercises: [{ exerciseItemId, note }]. Correct recorded sets with update_set, and use update_exercise notes while the workout is still in progress.', object({
     sessionId: string('Finished workout id from list_workouts.', 200), ...feedbackFields, conditionNote: string('Anything unusual about the user’s condition.', 2000),
     exercises: list(object({ exerciseItemId: string('exercises[].id from get_workout_detail, not the catalog exerciseId.', 200), ...feedbackFields }, ['exerciseItemId']), 'Feedback per exercise.', 50),
     mode: oneOf(['merge', 'replace'], 'merge (default) keeps earlier feedback that is not sent again. replace discards it.'),

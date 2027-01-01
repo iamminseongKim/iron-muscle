@@ -7,7 +7,7 @@ import { SetCommentModal } from './SetCommentModal';
 import { TempoModal } from './TempoModal';
 import { SetFeedbackModal, SET_TYPE_LABELS } from './SetFeedbackModal';
 import { loadAdaptiveSettings } from '../../utils/adaptiveSettings';
-import { completeWorkoutSet, undoWorkoutSet, type SetProgress } from '../../utils/adaptiveTraining';
+import { completeWorkoutSet, targetTempo, undoWorkoutSet, type SetProgress } from '../../utils/adaptiveTraining';
 
 interface SetRowProps {
   set: WorkoutSet;
@@ -204,12 +204,13 @@ export const SetRow: React.FC<SetRowProps> = ({
   };
 
   const handleSaveTempo = (tempo: Tempo) => {
-    onUpdate(set.completed ? { ...set, tempo, tempoSource: 'recorded' } : { ...set, plannedTempo: tempo });
+    onUpdate(set.completed ? { ...set, tempo, tempoSource: 'recorded' } : { ...set, plannedTempo: tempo, tempo: undefined, tempoSource: undefined });
   };
 
   const hasActualRpe = (set.provenance === 'recorded' || set.rpeSource === 'recorded') && set.rpe != null;
   const hasCommentOrTags = Boolean((set.comment && set.comment.trim().length > 0) || (set.tags && set.tags.length > 0));
-  const displayedTempo = set.completed ? set.tempo ?? set.plannedTempo : set.plannedTempo ?? set.tempo;
+  const target = targetTempo(set);
+  const displayedTempo = set.completed ? set.tempo ?? target : target;
   const tempoLabel = set.completed && set.tempo
     ? t(set.tempoSource === 'prescribed' ? '처방 기준 템포' : set.provenance === 'recorded' || set.tempoSource === 'recorded' ? '실제 템포' : '출처 미확인 템포')
     : t('계획 템포');
@@ -222,7 +223,7 @@ export const SetRow: React.FC<SetRowProps> = ({
         set.completed ? 'bg-transparent' : 'bg-transparent'
       }`}>
         {!set.completed && set.weightNeedsConfirmation && <p role="status" className="py-1 text-xs text-amber-600 dark:text-amber-400">{t('새 기구의 중량을 확인하세요.')}{set.previousWeight !== undefined && ` (${set.previousWeight}${weightUnit})`}</p>}
-        {(progress.kind === 'active' || set.setType && set.setType !== 'UNSPECIFIED' || set.targetRpe !== undefined || set.plannedTempo || set.targetRir !== undefined || set.plannedRepRange || set.completed) && <div className="flex flex-wrap items-center justify-between gap-1 py-1 text-[11px]">
+        {(progress.kind === 'active' || set.setType && set.setType !== 'UNSPECIFIED' || set.targetRpe !== undefined || target || set.targetRir !== undefined || set.plannedRepRange || set.completed) && <div className="flex flex-wrap items-center justify-between gap-1 py-1 text-[11px]">
           {progress.kind === 'active' && <span className="text-accent font-bold">{t('운동 중')} · {t('마치면 세트 완료를 누르세요.')}</span>}
           <span className="text-gray-500">{[
             set.completed ? t('완료됨') : null,
@@ -232,7 +233,7 @@ export const SetRow: React.FC<SetRowProps> = ({
             set.completed && (set.provenance === 'recorded' || set.rpeSource === 'recorded') && set.rpe != null ? `RPE ${set.rpe}` : null,
           ].filter(Boolean).join(' · ')}</span>
             {set.targetRpe !== undefined && <span data-target-rpe className="rounded-md bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 font-bold text-amber-800 dark:text-amber-200">{t('목표 RPE')} {set.targetRpe}</span>}
-            {set.plannedTempo && <span data-target-tempo className="rounded-md bg-cyan-50 dark:bg-cyan-950/40 px-1.5 py-0.5 font-bold text-cyan-800 dark:text-cyan-200">{t('목표 템포')} {set.plannedTempo.eccentric}-{set.plannedTempo.pause}-{set.plannedTempo.concentric}{t('초')}</span>}
+            {target && <span data-target-tempo className="rounded-md bg-cyan-50 dark:bg-cyan-950/40 px-1.5 py-0.5 font-bold text-cyan-800 dark:text-cyan-200">{t('목표 템포')} {target.eccentric}-{target.pause}-{target.concentric}{t('초')}</span>}
           {set.completed && <button type="button" className="min-h-[36px] px-2 text-accent" onClick={() => { setFeedbackAt(null); setFeedbackOpen(true); }}>{t('기록 수정')}</button>}
         </div>}
         {/* Line 1: Core Inputs (Set #, Weight, Reps, Complete Check) */}
@@ -508,7 +509,7 @@ export const SetRow: React.FC<SetRowProps> = ({
 
       <TempoModal
         isOpen={isTempoModalOpen}
-        initialTempo={set.completed ? set.tempo ?? set.plannedTempo : set.plannedTempo ?? set.tempo}
+        initialTempo={displayedTempo}
         completed={set.completed}
         onClose={() => setIsTempoModalOpen(false)}
         onSave={handleSaveTempo}

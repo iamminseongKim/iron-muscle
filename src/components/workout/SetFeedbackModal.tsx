@@ -3,6 +3,7 @@ import { ChevronDown, X } from 'lucide-react';
 import { TempoControl } from './TempoControl';
 import { WorkoutSet, SetType, FailureType, SET_TYPES } from '../../types/workout';
 import { t } from '../../i18n';
+import { targetTempo } from '../../utils/adaptiveTraining';
 
 export const SET_TYPE_LABELS: Record<SetType, string> = {
   WARMUP: '워밍업', ACTIVATION: '활성화', WORKING: '본세트', TOP_SET: '탑세트',
@@ -41,6 +42,8 @@ export function SetFeedbackModal({ set, unit, onUpdate, onConfirm, onClose }: {
   const hasTarget = derivedTargetRpe !== undefined;
   const [editingNumbers, setEditingNumbers] = useState(false);
 
+  // Editing the performed tempo below must not move the target of a set that keeps it in `tempo`.
+  const [target] = useState(() => targetTempo(set));
   const performedTempo = set.tempoSource === 'recorded' ? set.tempo : set.plannedTempo ?? set.tempo;
   const updateRpe = (rpe: number | null) =>
     onUpdate({
@@ -80,7 +83,7 @@ export function SetFeedbackModal({ set, unit, onUpdate, onConfirm, onClose }: {
             <p className="text-xs text-ink-secondary mt-0.5 flex items-center gap-1.5 flex-wrap">
               <strong className="text-ink-primary tds-num">{set.weight}{unit} × {set.reps}{t('회')}</strong>
               {set.targetRpe !== undefined && <span className="text-amber-700 dark:text-amber-300 font-semibold" data-target-rpe>{t('목표 RPE')} {set.targetRpe}</span>}
-              {set.plannedTempo && <span className="text-cyan-700 dark:text-cyan-300 font-semibold" data-target-tempo>{set.plannedTempo.eccentric}-{set.plannedTempo.pause}-{set.plannedTempo.concentric}{t('초')}</span>}
+              {target && <span className="text-cyan-700 dark:text-cyan-300 font-semibold" data-target-tempo>{target.eccentric}-{target.pause}-{target.concentric}{t('초')}</span>}
               <button
                 type="button"
                 onClick={() => setEditingNumbers(prev => !prev)}
@@ -348,9 +351,9 @@ export function SetFeedbackModal({ set, unit, onUpdate, onConfirm, onClose }: {
                 </summary>
                 <TempoControl
                   value={performedTempo}
-                  target={set.plannedTempo}
+                  target={target}
                   onChange={tempo => onUpdate({ ...set, tempo, tempoSource: 'recorded' })}
-                  onReset={() => onUpdate({ ...set, tempo: set.completed && set.plannedTempo ? { ...set.plannedTempo } : undefined, tempoSource: set.completed && set.plannedTempo ? 'prescribed' : undefined })}
+                  onReset={() => onUpdate({ ...set, plannedTempo: target, tempo: set.completed && set.plannedTempo ? { ...set.plannedTempo } : undefined, tempoSource: set.completed && set.plannedTempo ? 'prescribed' : undefined })}
                 />
               </details>
 

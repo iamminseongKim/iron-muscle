@@ -11,7 +11,7 @@ import {
 import { calculate1RM, KG_TO_LBS } from '../utils/calculations';
 import { matchesExerciseSearch } from '../utils/exerciseSearch';
 import { matchMachines } from '../utils/machineMatch';
-import { describeGroups, describeRoutine } from '../utils/workoutGroups';
+import { describeGroups, describeRoutine, summarizeActive } from '../utils/workoutGroups';
 import { CONTROL_STATUS_TOOLS, CONTROL_TOOLS } from './control';
 import { exerciseHistory } from './history';
 import { OUTPUT_SCHEMAS } from './outputs';
@@ -97,11 +97,12 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: 'get_active_workout',
-    description: 'Return the currently active (in-progress) workout session, or null if none is active.',
+    description: 'Return the currently active (in-progress) workout session, or null if none is active. Send summary: true during a workout unless every set is needed: the full answer is long.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: 'object',
       properties: {
+        summary: { type: 'boolean', description: 'true: name, set count, and progress of each exercise, with full sets only for the current one. Default false.' },
         locale: { type: 'string', enum: Object.keys(languages) },
       },
     },
@@ -134,7 +135,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     name: 'get_exercise_history',
     description: 'Return the sets (weight, reps, RPE) of one exercise over recent finished workouts, its personal records over all workouts, and the estimated 1RM trend. Each entry has machineBrand and weightUnit, and machines lists every machine used, so do not compare different machines directly. Get the id from search_exercises.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: object({ exerciseId: string('Catalog exercise id.', 200), limit: integer('Most recent workouts to return.', 1, 50, 10), machineBrand: string('Only this brand, e.g. "NewTech (뉴텍)", "NewTech", or "뉴텍".', 200), locale: { type: 'string', enum: Object.keys(languages) } }, ['exerciseId']),
+    inputSchema: object({ exerciseId: string('Catalog exercise id.', 200), limit: integer('Most recent workouts to return.', 1, 50, 10), machineBrand: string('Only this brand, e.g. "NewTech (뉴텍)", "NewTech", or "뉴텍".', 200), machineConfigId: string('Only this registered machine: gymId:configId from get_gym_profile, or from machines in the result. Workouts recorded without choosing a registered machine are left out.', 200), locale: { type: 'string', enum: Object.keys(languages) } }, ['exerciseId']),
   },
   {
     name: 'get_workout_import_guide',
@@ -340,7 +341,7 @@ function rpcError(id: string | number | null, code: number, message: string, dat
 
 function textResult(data: unknown, isError = false) {
   return {
-    content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }],
+    content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data) }],
     // Clients that know outputSchema read this; the others read the text.
     ...(isError ? { isError: true } : { structuredContent: typeof data === 'object' && data !== null && !Array.isArray(data) ? data : { result: data } }),
   };
@@ -572,16 +573,15 @@ async function callTool(name: string, args: Record<string, unknown>, context: Mc
     case 'get_active_workout': {
       const locale = resolveLocale(args.locale, defaultLocale);
       if (!backup.activeSession) return textResult({ activeSession: null });
-      return textResult({
-        activeSession: {
-          ...backup.activeSession,
-          groups: describeGroups(backup.activeSession.exercises),
-          exercises: backup.activeSession.exercises.map(exercise => ({
-            ...exercise,
-            displayName: localizedExerciseName(catalog, exercise.exerciseId, exercise.exerciseName, locale),
-          })),
-        },
-      });
+      const activeSession = {
+        ...backup.activeSession,
+        groups: describeGroups(backup.activeSession.exercises),
+        exercises: backup.activeSession.exercises.map(exercise => ({
+          ...exercise,
+          displayName: localizedExerciseName(catalog, exercise.exerciseId, exercise.exerciseName, locale),
+        })),
+      };
+      return textResult({ activeSession: args.summary === true ? summarizeActive(activeSession) : activeSession });
     }
 
     case 'get_gym_profile': {
@@ -599,9 +599,9 @@ async function callTool(name: string, args: Record<string, unknown>, context: Mc
 
     case 'get_exercise_history': {
       const exerciseId = args.exerciseId as string;
-      const history = exerciseHistory(sortSessionsDesc(backup.sessions.filter(session => session.completed)), exerciseId, clampInt(args.limit, 10, 1, 50), args.machineBrand as string | undefined);
+      const history = exerciseHistory(sortSessionsDesc(backup.sessions.filter(session => session.completed)), exerciseId, clampInt(args.limit, 10, 1, 50), args.machineBrand as string | undefined, args.machineConfigId as string | undefined);
       if (!history.machines.length && !catalog.some(item => item.id === exerciseId)) return textResult({ error: `Unknown exerciseId: ${exerciseId}. Use search_exercises.` }, true);
-      return textResult({ dataAsOf: dataAsOf(backup.exportedAt), exerciseId, displayName: localizedExerciseName(catalog, exerciseId, undefined, resolveLocale(args.locale, defaultLocale)), machineBrand: args.machineBrand, ...history });
+      return textResult({ dataAsOf: dataAsOf(backup.exportedAt), exerciseId, displayName: localizedExerciseName(catalog, exerciseId, undefined, resolveLocale(args.locale, defaultLocale)), machineBrand: args.machineBrand, machineConfigId: args.machineConfigId, ...history });
     }
 
     case 'queue_workout_draft': {

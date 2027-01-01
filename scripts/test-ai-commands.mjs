@@ -242,4 +242,61 @@ assert.deepEqual(calls.at(-1)[1], { ok: false, error: 'No workout is in progress
   run('delete_routine', { routineId: saved.id });
   run('set_gym_equipment', { exerciseId: 'lat-pulldown', configs: [] });
 }
+// Targets are stored where drafts keep them, and short answers leave out the rest of the workout
+{
+  const fast = { eccentric: 3, pause: 1, concentric: 1 }, slow = { eccentric: 4, pause: 0, concentric: 1 };
+  run('start_workout', { plan: { title: 'T', exercises: [
+    { exerciseId: 'bench-press', sets: [{ reps: 8, weight: 60, targetRpe: 8, tempo: fast, restSeconds: 90 }, { reps: 8, weight: 60, restSeconds: 90 }] },
+    { exerciseId: 'lat-pulldown', sets: 2, reps: 10, weight: 40 },
+  ] } });
+  const at = index => active().exercises[index], targets = item => [item.plannedTempo, item.targetRpe, item.plannedRestSeconds, item.tempo, item.tempoSource];
+  const [first, second] = at(0).sets;
+  const drafted = at(0).sets[0];
+  const added = run('add_sets', { exerciseItemId: at(0).id, afterSetId: first.id, sets: [{ reps: 8, tempo: fast, targetRpe: 8, plannedRestSeconds: 90, setType: 'WORKING' }], changedOnly: true });
+  const inserted = at(0).sets[1];
+  assert.deepEqual(targets(inserted), targets(drafted), 'an inserted set matches a drafted one');
+  assert.deepEqual([inserted.plannedWeight, inserted.plannedReps, inserted.plannedSetType], [60, 8, 'WORKING']);
+  assert.deepEqual([added.workout, added.workoutId, added.changedExercises.map(item => item.id), added.changedExercises[0].sets.length], [undefined, active().id, [at(0).id], 3]);
+  run('update_set', { setId: second.id, tempo: slow, targetRpe: 9 });
+  assert.deepEqual(targets(at(0).sets[2]), [slow, 9, 90, undefined, undefined]);
+  run('update_set', { setId: second.id, tempo: null, targetRpe: null });
+  assert.deepEqual(targets(at(0).sets[2]), [undefined, undefined, 90, undefined, undefined]);
+  refused('update_set', { setId: second.id, tempo: { eccentric: 99, pause: 0, concentric: 0 } }, /out of range/);
+  const more = run('add_exercises', { exercises: [{ exerciseId: 'barbell-squat', sets: [{ reps: 5, weight: 100, tempo: slow, targetRpe: 7.5 }, { reps: 5, weight: 100, plannedTempo: fast }] }], changedOnly: true });
+  assert.deepEqual(more.changedExercises.map(item => item.exerciseId), ['barbell-squat']);
+  assert.deepEqual(at(2).sets.map(item => [item.plannedTempo, item.targetRpe]), [[slow, 7.5], [fast, undefined]]);
+
+  // A set an earlier version stored with only `tempo` is repaired by the next edit
+  const session = active();
+  Object.assign(session.exercises[0].sets[1], { plannedTempo: undefined, tempo: fast, tempoSource: 'recorded' });
+  localStorage.setItem('iron_active_session_v1', JSON.stringify(session));
+  run('update_set', { setId: inserted.id, tempo: slow });
+  assert.deepEqual(targets(at(0).sets[1]).slice(3), [undefined, undefined]);
+
+  // Performed tempo stays apart from the target
+  const completed = run('complete_set', { setId: first.id, tempo: slow, rpe: 8, changedOnly: true });
+  assert.deepEqual(completed.changedExercises.map(item => item.id), [at(0).id]);
+  assert.deepEqual([at(0).sets[0].tempo, at(0).sets[0].tempoSource, at(0).sets[0].plannedTempo], [slow, 'recorded', fast]);
+  run('update_set', { setId: first.id, tempo: fast, plannedTempo: slow });
+  assert.deepEqual([at(0).sets[0].tempo, at(0).sets[0].plannedTempo], [fast, slow]);
+  run('complete_set', { setId: inserted.id });
+  assert.deepEqual([at(0).sets[1].tempo, at(0).sets[1].tempoSource], [slow, 'prescribed']);
+
+  const reordered = run('reorder_sets', { exerciseItemId: at(1).id, setIds: at(1).sets.map(item => item.id).reverse(), changedOnly: true });
+  assert.deepEqual(reordered.changedExercises[0].sets.map(item => item.id), at(1).sets.map(item => item.id));
+  assert.equal(run('remove_set', { setId: at(1).sets[1].id, changedOnly: true }).changedExercises[0].sets.length, 1);
+  assert.equal(run('update_set', { setId: at(1).sets[0].id, reps: 9 }).workout.exercises.length, 3, 'the whole workout stays the default');
+
+  const full = run('get_active_workout').activeSession, short = run('get_active_workout', { summary: true }).activeSession;
+  assert.equal(full.exercises.every(item => item.sets), true);
+  assert.equal(short.currentExerciseItemId, at(0).id);
+  assert.deepEqual(short.exercises.map(item => [item.setCount, item.completedSetCount, item.done, Boolean(item.sets)]), [[3, 2, false, true], [1, 0, false, false], [2, 0, false, false]]);
+  assert.ok(short.exercises.every(item => item.displayName));
+  run('group_exercises', { exerciseItemIds: [at(1).id, at(2).id], groupType: 'superset' });
+  run('complete_set', { setId: at(0).sets[2].id });
+  assert.equal(run('get_active_workout', { summary: true }).activeSession.currentExerciseItemId, at(1).id, 'a finished exercise hands over to the next one');
+  run('complete_set', { setId: at(1).sets[0].id });
+  assert.equal(run('get_active_workout', { summary: true }).activeSession.currentExerciseItemId, at(2).id, 'the partner of the round is current');
+  run('cancel_workout');
+}
 console.log(`AI command tests passed (${app.commandNames.length} commands)`);

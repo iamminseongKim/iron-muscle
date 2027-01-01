@@ -66,6 +66,37 @@ export function afterSet(session: WorkoutSession, exerciseId: string, setId: str
   return { kind: 'rest', last: !currentRound(rounds) };
 }
 
+/** The exercise being done now: the one with a started set, else the one due after the latest completed set. */
+function currentExercise(session: WorkoutSession): WorkoutExercise | undefined {
+  const open = (item: WorkoutExercise) => item.sets.some(set => !set.completed);
+  const started = session.exercises.find(item => item.sets.some(set => set.startedAt && !set.completed));
+  if (started) return started;
+  const [last] = session.exercises.flatMap(exercise => exercise.sets.filter(set => set.completed && set.completedAt).map(set => ({ exercise, set })))
+    .sort((a, b) => Date.parse(b.set.completedAt!) - Date.parse(a.set.completedAt!));
+  if (last) {
+    const next = afterSet(session, last.exercise.id, last.set.id);
+    const due = next.kind === 'next' ? next.exerciseId
+      : last.exercise.groupId ? currentRound(groupRounds(session.exercises, last.exercise.groupId))?.items.find(item => !item.set.completed)?.exercise.id
+      : open(last.exercise) ? last.exercise.id : undefined;
+    if (due) return session.exercises.find(item => item.id === due);
+  }
+  return session.exercises.find(open);
+}
+
+/** The workout in progress without the sets of every exercise; only the current one keeps its details. */
+export function summarizeActive(session: Omit<WorkoutSession, 'exercises'> & { exercises: (WorkoutExercise & { displayName: string })[]; groups: ReturnType<typeof describeGroups> }) {
+  const current = currentExercise(session);
+  const { id, title, date, startTime, pausedAt, groups } = session;
+  return {
+    id, title, date, startTime, pausedAt, groups, currentExerciseItemId: current?.id ?? null,
+    exercises: session.exercises.map(item => {
+      const completedSetCount = item.sets.filter(set => set.completed).length;
+      const progress = { setCount: item.sets.length, completedSetCount, done: completedSetCount === item.sets.length };
+      return item === current ? { ...item, ...progress } : { id: item.id, exerciseId: item.exerciseId, displayName: item.displayName, groupId: item.groupId, ...progress };
+    }),
+  };
+}
+
 /** Completes the open sets of one round. Sets that were already completed keep their record. */
 export function completeRound(
   session: WorkoutSession, groupId: string, round: number,

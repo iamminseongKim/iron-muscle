@@ -18,7 +18,7 @@ import { deleteRoutine, loadRoutines, parseRoutine, recipeFromSession, saveRouti
 import { mergeDaySessions } from '../../utils/sessionMerge';
 import { deleteCustomExercise, loadActiveSession, loadCustomExercises, loadSavedSessions, saveCustomExercise, saveSessions } from '../../utils/storage';
 import { APP_PREFERENCES_REQUEST, finishActiveWorkout, REST_TIMER_REQUEST, setWorkoutPaused, startSession, type AppPreferences, type RestTimerRequest } from '../../utils/workoutActions';
-import { afterSet, describeGroups, describeRoutine } from '../../utils/workoutGroups';
+import { afterSet, describeGroups, describeRoutine, summarizeActive } from '../../utils/workoutGroups';
 import { linkWorkoutExercises, removeWorkoutExercise, reorderWorkoutExercise, repeatWorkout, replaceWorkoutExercise, unlinkWorkoutExercise } from '../../utils/workoutFlow';
 import { insertSetsAt, reorderSetsSafe } from '../../utils/setOrder';
 import { saveManualWeight } from '../health/healthStore';
@@ -50,7 +50,7 @@ const CATEGORIES: Category[] = ['chest', 'back', 'legs', 'shoulders', 'arms', 'c
 const UNITS: WeightUnit[] = ['kg', 'lbs'];
 const SESSION_FIELDS = ['title', 'notes', 'conditionEmoji', 'isDeload', 'programId', 'programWeek', 'trainingPhase', 'sessionGoal', 'checkIn'];
 const EXERCISE_FIELDS = ['notes', 'executionMode', 'loadType', 'machineBrand', 'machineSetting', 'machineConfigId', 'weightIncrement'];
-const SET_FIELDS = ['weight', 'reps', 'rpe', 'tempo', 'comment', 'side', 'setType', 'restSeconds', 'plannedRestSeconds', 'targetRpe', 'targetRir', 'plannedNotes', 'failureType', 'assistedReps', 'stimulusFeedback', 'painFeedback', 'dropSegments'];
+const SET_FIELDS = ['weight', 'reps', 'rpe', 'tempo', 'plannedTempo', 'comment', 'side', 'setType', 'restSeconds', 'plannedRestSeconds', 'targetRpe', 'targetRir', 'plannedNotes', 'failureType', 'assistedReps', 'stimulusFeedback', 'painFeedback', 'dropSegments'];
 
 function catalog() {
   const custom = loadCustomExercises();
@@ -69,7 +69,13 @@ function pick<T extends object>(target: T, args: Args, fields: string[]): T {
   }
   return next as T;
 }
-function patchSet(set: WorkoutSet, args: Args): WorkoutSet {
+/** Before a set is performed, its tempo is a target and goes where drafts and the set views keep it. */
+function patchSet(set: WorkoutSet, args: Args, performed = set.completed): WorkoutSet {
+  if (!performed && has(args, 'tempo')) {
+    const { tempo, ...rest } = args;
+    const { tempo: old, tempoSource, ...open } = set;
+    return patchSet(open, { plannedTempo: tempo, ...rest });
+  }
   const next = pick(set, args, SET_FIELDS);
   if (has(args, 'weight')) { numeric(args.weight, -2000, 2000, 'weight'); next.weightNeedsConfirmation = false; }
   if (has(args, 'reps')) { if (!Number.isInteger(numeric(args.reps, 0, 1000, 'reps'))) fail('reps must be an integer'); }
@@ -202,7 +208,7 @@ interface Command {
 const edit = '운동 내용 변경', history = '운동 기록 변경';
 
 const COMMANDS: Record<string, Command> = {
-  get_active_workout: { run: () => { const session = loadActiveSession(); return { activeSession: session && visible(session) }; } },
+  get_active_workout: { run: args => { const session = loadActiveSession(); return { activeSession: session && (args.summary === true ? summarizeActive(visible(session)) : visible(session)) }; } },
 
   start_workout: { label: '운동 시작', run(args, at) {
     const sources = ['plan', 'routineId', 'repeatWorkoutId'].filter(key => has(args, key));
@@ -251,7 +257,7 @@ const COMMANDS: Record<string, Command> = {
     const session = active();
     const { exercise, set } = findSet(session, text(args, 'setId'));
     ready(session, exercise, set, true);
-    const done = { ...completeWorkoutSet(patchSet({ ...set, provenance: set.provenance ?? 'recorded' }, args), at), completionPausedSeconds: session.pausedSeconds || 0 };
+    const done = { ...completeWorkoutSet(patchSet({ ...set, provenance: set.provenance ?? 'recorded' }, args, true), at), completionPausedSeconds: session.pausedSeconds || 0 };
     const result = commit(withSet(session, set.id, () => done), 'active');
     const next = afterSet(active(), exercise.id, set.id);
     if (next.kind === 'next') { showRestTimer(null); return { ...result, nextInRound: { exerciseItemId: next.exerciseId, setId: next.setId } }; }
@@ -365,10 +371,12 @@ const COMMANDS: Record<string, Command> = {
       const added: WorkoutSet[] = [];
       for (const row of rows) {
         const ref = added[added.length - 1] || exercise.sets[Math.max(0, insertIndex - 1)] || exercise.sets[insertIndex];
-        added.push(patchSet({
+        const next = patchSet({
           id: crypto.randomUUID(), setNumber: 1, weight: ref?.weight ?? 0, reps: ref?.reps ?? 10, completed: location === 'history', rpe: null, provenance: 'recorded',
           setType: 'UNSPECIFIED', side: ref?.side || (exercise.executionMode === 'unilateral' ? 'left' : 'both'), plannedRestSeconds: ref?.plannedRestSeconds,
-        }, row));
+        }, row);
+        // The plan is kept apart from the performed values, as in a draft.
+        added.push(next.completed ? next : { ...next, plannedWeight: next.weight, plannedReps: next.reps, plannedSetType: next.setType });
       }
       return { ...exercise, sets: location === 'history' ? renumber([...exercise.sets.slice(0, insertIndex), ...added, ...exercise.sets.slice(insertIndex)]) : insertSetsAt(exercise.sets, insertIndex, added) };
     }), location);
@@ -576,8 +584,23 @@ function routineGroups(args: Args) {
 }
 const gym = (id: string) => loadGymState().gyms.find(item => item.id === id) || fail('Gym not found.');
 
+/** Commands whose change stays inside the exercises they report. */
+const CHANGED_ONLY = ['start_set', 'complete_set', 'undo_set', 'add_exercises', 'update_exercise', 'add_sets', 'reorder_sets', 'update_set', 'remove_set'];
+
 export const commandNames = Object.keys(COMMANDS);
 export function runCommand(action: string, args: Args, at = new Date()): { result: unknown; label?: string } {
   const command = Object.prototype.hasOwnProperty.call(COMMANDS, action) ? COMMANDS[action] : fail('This app version does not support the command. Update the app.');
-  return { result: command.run(args, at) ?? { ok: true }, label: command.label };
+  const before = args.changedOnly === true && CHANGED_ONLY.includes(action) ? locate(args).session : undefined;
+  const result = command.run(args, at) ?? { ok: true };
+  return { result: before ? changedOnly(result, before, args) : result, label: command.label };
+}
+/** The edited exercise and any other that changed with it, instead of the whole workout. */
+function changedOnly(result: unknown, before: WorkoutSession, args: Args): unknown {
+  if (!isRecord(result) || !isRecord(result.workout)) return result;
+  const { workout, ...rest } = result as { workout: ReturnType<typeof visible> };
+  const old = new Map(visible(before).exercises.map(item => [item.id, JSON.stringify(item)]));
+  return {
+    ...rest, workoutId: workout.id,
+    changedExercises: workout.exercises.filter(item => item.id === args.exerciseItemId || item.sets.some(set => set.id === args.setId) || old.get(item.id) !== JSON.stringify(item)),
+  };
 }

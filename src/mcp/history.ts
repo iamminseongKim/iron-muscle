@@ -8,11 +8,11 @@ const tenth = (value: number) => Math.round(value * 10) / 10;
 
 /**
  * `sessions` are finished workouts, newest first. Records cover all of them, the list only the latest `limit`.
- * With a brand, everything but `machines` covers that brand only.
+ * With a brand or a machine, everything but `machines` covers only that.
  */
-export function exerciseHistory(sessions: WorkoutSession[], exerciseId: string, limit: number, brand?: string) {
+export function exerciseHistory(sessions: WorkoutSession[], exerciseId: string, limit: number, brand?: string, configId?: string) {
   type Best = { sessionId: string; date: string; weightKg: number; reps: number; rpe: number | null; estimated1RmKg: number | null; machineBrand: string | null; weightUnit: string };
-  type Machine = { machineBrand: string | null; weightUnit: string; loadType: string | null; sessions: number; lastDate: string };
+  type Machine = { machineBrand: string | null; weightUnit: string; loadType: string | null; sessions: number; lastDate: string; machineConfigIds: string[] };
   const machines = new Map<string, Machine>();
   let heaviest: Best | null = null, strongest: Best | null = null, assisted = false;
 
@@ -23,12 +23,14 @@ export function exerciseHistory(sessions: WorkoutSession[], exerciseId: string, 
     for (const item of performed) {
       const machine = { machineBrand: item.machineBrand || null, weightUnit: item.weightUnit || session.weightUnit || 'kg', loadType: item.loadType || null };
       const key = JSON.stringify(machine);
+      const known = machines.get(key) || { ...machine, sessions: 0, lastDate: session.date, machineConfigIds: [] };
+      machines.set(key, known);
+      if (item.machineConfigId && !known.machineConfigIds.includes(item.machineConfigId)) known.machineConfigIds.push(item.machineConfigId);
       if (counted.has(key)) continue;
       counted.add(key);
-      const known = machines.get(key);
-      if (known) known.sessions += 1; else machines.set(key, { ...machine, sessions: 1, lastDate: session.date });
+      known.sessions += 1;
     }
-    const exercises = performed.filter(item => brand === undefined || sameBrand(item.machineBrand, brand)).map(exercise => {
+    const exercises = performed.filter(item => (brand === undefined || sameBrand(item.machineBrand, brand)) && (configId === undefined || item.machineConfigId === configId)).map(exercise => {
       const unit = exercise.weightUnit || session.weightUnit || 'kg';
       assisted ||= isAssistedExercise(resolveRecordedExercise(exercise));
       return {

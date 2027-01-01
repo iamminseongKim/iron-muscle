@@ -1,16 +1,18 @@
 import { t } from '../../i18n';
 import React, { useState } from 'react';
 import { WorkoutExercise, WeightUnit } from '../../types/workout';
+import { targetTempo } from '../../utils/adaptiveTraining';
 import { applyQuickSets, buildQuickSets, QuickSetPlan } from '../../utils/quickSets';
 
 export function QuickSetEditor({ item, unit, onApply, onClose }: {
   item: WorkoutExercise; unit: WeightUnit; onApply: (item: WorkoutExercise) => void; onClose: () => void;
 }) {
   const seed = item.sets.find(s => !s.completed) || item.sets[item.sets.length - 1];
+  const tempo = seed && targetTempo(seed);
   const [plan, setPlan] = useState<QuickSetPlan>({
     mode: 'same', count: Math.min(20, item.sets.filter(s => !s.completed).length || 3),
     weight: seed?.weight ?? 20, reps: seed?.reps || 10, rpe: seed?.targetRpe,
-    tempo: seed?.plannedTempo ? { ...seed.plannedTempo } : undefined,
+    tempo: tempo ? { ...tempo } : undefined,
     backoffWeight: Math.round((seed?.weight ?? 20) * 0.9 * 2) / 2,
     backoffReps: seed?.reps || 10, backoffRpe: seed?.targetRpe,
     weightStep: 2.5, repsStep: -2,

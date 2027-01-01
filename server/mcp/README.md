@@ -57,7 +57,9 @@ npm start    # http://localhost:8787/mcp
 | `save_daily_condition` | `{"date":"2026-12-28","sleepHours":6.5,"sleepQuality":3,"fatigue":6,"soreness":[{"area":"가슴","level":4}],"jointPain":[{"area":"왼쪽 무릎","intensity":3}],"headache":false}` |
 | `get_daily_condition` | `{"days":7}` 또는 `{"date":"2026-12-28"}` |
 | `save_session_feedback` | `{"sessionId":"…","note":"전체적으로 좋았음","exercises":[{"exerciseItemId":"…","stimulus":4,"failureTypes":["STRENGTH"]}]}` |
-| `get_exercise_history` | `{"exerciseId":"lat-pulldown","machineBrand":"뉴텍","limit":10}`. 브랜드를 빼면 전체 기록 |
+| `get_exercise_history` | `{"exerciseId":"lat-pulldown","machineBrand":"뉴텍","limit":10}` 또는 `{"exerciseId":"lat-pulldown","machineConfigId":"gym-1:…"}`. 둘 다 빼면 전체 기록 |
+| `get_active_workout` | `{"summary":true}`. 종목별 세트 수와 진행 상황만 받고, 세트 상세는 현재 종목만 포함 |
+| `add_sets` | `{"exerciseItemId":"…","afterSetId":"…","sets":[{"reps":8,"targetRpe":8,"tempo":{"eccentric":3,"pause":1,"concentric":1}}],"changedOnly":true}` |
 | `get_routine` | `{"routineId":"…"}` |
 | `update_routine` | `{"routineId":"…","name":"상체 A"}`. 종목을 바꿀 때는 `get_routine` 결과의 `exercises`를 고쳐 전체를 보냄 |
 | `get_draft_status` | `{"draftId":"…"}`. 결과의 `status`는 `pending`, `applied`, `rejected`, `expired`. 수락했다면 `appliedAt`과 시작한 운동의 `sessionId`가 있음 |
@@ -66,6 +68,9 @@ npm start    # http://localhost:8787/mcp
 
 - 같은 날짜의 체성분은 `"overwrite": true`를 보내야 바뀝니다. 컨디션과 피드백은 보낸 항목만 합치며 `"mode": "replace"`를 보내면 새로 씁니다.
 - 사진에서 잘못 읽은 숫자를 찾을 수 있도록 체중·체지방량·체지방률이 서로 맞지 않으면 `warnings`로 알립니다.
+- `tempo`는 완료하지 않은 세트에서는 목표 템포, 완료한 세트에서는 실제 템포로 저장합니다. 완료한 세트의 목표는 `plannedTempo`로 바꿉니다.
+- `"changedOnly": true`를 보내면 전체 운동 대신 바뀐 종목만 `changedExercises`로 받습니다. `start_set`, `complete_set`, `undo_set`, `add_sets`, `reorder_sets`, `update_set`, `remove_set`, `add_exercises`, `update_exercise`에서 쓸 수 있습니다.
+- `summary`와 `changedOnly`는 앱 3.61.0부터 적용되며, 이전 앱은 전체 운동을 돌려줍니다.
 - `failureTypes`는 `NONE`, `STRENGTH`, `TECHNIQUE`, `BREATHING`, `PAIN`, `OTHER`입니다.
 
 ### 묶음과 기구가 있는 초안
