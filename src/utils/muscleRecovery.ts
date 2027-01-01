@@ -59,6 +59,12 @@ function parseSessionTime(session: WorkoutSession): number | null {
   const candidates = [session.endTime, session.startTime, session.date];
   for (const raw of candidates) {
     if (!raw) continue;
+    const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+    if (dateOnly) {
+      const ms = new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])).getTime();
+      if (Number.isFinite(ms)) return ms;
+      continue;
+    }
     const ms = Date.parse(raw);
     if (Number.isFinite(ms)) return ms;
   }

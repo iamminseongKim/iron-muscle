@@ -486,6 +486,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     saveGrouping(exercises => linkWorkoutExercises(exercises, exerciseIds, groupType, groupName));
   };
   const handleUnlinkExercise = (exerciseId: string) => saveGrouping(exercises => unlinkWorkoutExercise(exercises, exerciseId));
+  const handleUnlinkGroup = (exerciseIds: string[]) => saveGrouping(exercises => exerciseIds.reduce((acc, id) => unlinkWorkoutExercise(acc, id), exercises));
 
   const showExercise = (exerciseId: string) => {
     setCollapsedExerciseIds(previous => { const next = new Set(previous); next.delete(exerciseId); return next; });
@@ -605,6 +606,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
       saveWithRecovery({ ...latest, exercises: latest.exercises.map(ex => ex.id === exercise.id ? { ...ex, sets: ex.sets.map(set => set.id === nextSet.id ? { ...set, weight: current.weight, reps: current.reps } : set) } : ex) }, 'active');
     }
     setSuggestion(null);
+    setAutoregBanner(null);
   };
 
   const finalizeCompleteWorkout = () => {
@@ -622,6 +624,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
       setRestTimerState(previous => ({ ...previous, isOpen: false }));
       setConfirmState(null);
       setFlowMessage('');
+      setAutoregBanner(null);
       setCompletion({ session: done, history, healthMessage: health === 'queued' ? '\n' + t('건강 앱 전송을 예약했습니다. 마이에서 결과를 확인하세요.') : health === 'failed' ? '\n' + t('운동은 저장했지만 건강 앱 전송을 예약하지 못했습니다.') : '' });
     };
     const rest = (event: Event) => {
@@ -942,7 +945,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
         </div>
       )}
       {flowMessage && <p role="status" className="text-sm text-accent dark:text-accent-light">{t(flowMessage)}</p>}
-      {autoregBanner && (
+      {autoregBanner && !suggestion && (
         <div role="status" data-autoregulation-banner className="rounded-2xl border border-accent/30 bg-accent/10 dark:bg-accent/15 px-3.5 py-2.5 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-bold text-ink-primary truncate">
@@ -1069,7 +1072,8 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
               const accentBg = isSuperset ? 'bg-accent-strong' : 'bg-[#D76F47]';
               const accentText = isSuperset ? 'text-accent-strong' : 'text-[#D76F47]';
               const accentLine = isSuperset ? 'bg-accent-strong/35' : 'bg-[#D76F47]/35';
-              const accentBorder = isSuperset ? 'border-accent-strong' : 'border-[#D76F47]';
+              const accentBorder = isSuperset ? 'border-accent-strong/50' : 'border-[#D76F47]/50';
+              const accentCircleBorder = isSuperset ? 'border-accent-strong' : 'border-[#D76F47]';
               const rounds = groupRounds(session.exercises, block.groupId);
               const nextRound = currentRound(rounds);
               const doneRounds = rounds.filter(r => r.items.length > 0 && r.items.every(item => item.set.completed)).length;
@@ -1078,13 +1082,16 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
                 : (isSuperset ? t('슈퍼세트') : t('컴파운드세트'));
               const isExpanded = expandedGroupIds.has(block.groupId);
               const lastMember = block.items[block.items.length - 1].item;
-              const roundRestSeconds = lastMember.sets[lastMember.sets.length - 1]?.plannedRestSeconds ?? 90;
+              const roundRestSeconds =
+                nextRound?.items[nextRound.items.length - 1]?.set.plannedRestSeconds
+                ?? lastMember.sets[lastMember.sets.length - 1]?.plannedRestSeconds
+                ?? 90;
 
               return (
                 <section
                   key={`group-${block.groupId}-${blockIdx}`}
                   data-unified-group={block.groupId}
-                  className={`rounded-2xl overflow-hidden border ${accentBorder}/50 bg-surface-elevated shadow-sm`}
+                  className={`rounded-2xl overflow-hidden border ${accentBorder} bg-surface-elevated shadow-sm`}
                 >
                   <div className="p-4 space-y-3">
                     <div className="flex items-center justify-between gap-2">
@@ -1093,7 +1100,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
                       </span>
                       <button
                         type="button"
-                        onClick={() => handleUnlinkExercise(first.id)}
+                        onClick={() => handleUnlinkGroup(block.items.map(({ item }) => item.id))}
                         className="text-xs font-semibold text-ink-secondary hover:text-ink-primary shrink-0"
                       >
                         {t('묶음 해제')}
@@ -1135,7 +1142,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
                         );
                       })}
                       <div className="relative flex items-center gap-2 text-xs text-ink-secondary">
-                        <span className={`absolute -left-6 w-[18px] h-[18px] rounded-full border ${accentBorder} bg-surface-elevated ${accentText} text-[11px] font-bold flex items-center justify-center`}>
+                        <span className={`absolute -left-6 w-[18px] h-[18px] rounded-full border ${accentCircleBorder} bg-surface-elevated ${accentText} text-[11px] font-bold flex items-center justify-center`}>
                           ↻
                         </span>
                         <span>{t('한 라운드 완료 후 휴식')} · {roundRestSeconds}{t('초')}</span>

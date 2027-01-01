@@ -312,7 +312,24 @@ export const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
                   <button
                     key={alt.exercise.id}
                     type="button"
-                    onClick={() => onSelect(alt.exercise, getExerciseEquipment(alt.exercise), undefined, undefined, alt.exercise.loadType, alt.lastUnit)}
+                    onClick={() => {
+                      const ex = alt.exercise;
+                      const configs = getExerciseConfigs(gymProfile, ex.id, getExerciseEquipment(ex));
+                      if (configs.length > 1) {
+                        setSelectedMultiConfigTarget({ exercise: ex, configs });
+                        return;
+                      }
+                      const gymConfig = configs[0];
+                      onSelect(
+                        ex,
+                        ex.equipment,
+                        gymConfig?.brand,
+                        gymConfig?.machineSetting,
+                        gymConfig?.loadType || ex.loadType,
+                        gymConfig?.weightUnit || alt.lastUnit,
+                        gymConfig ? `${gymProfile.id}:${gymConfig.id}` : undefined,
+                      );
+                    }}
                     className="shrink-0 min-w-[140px] max-w-[200px] text-left rounded-2xl bg-white dark:bg-[#1E1B24] border border-accent/25 hover:border-accent px-3 py-2 transition active:scale-95"
                   >
                     <p className="text-xs font-bold text-ink-primary truncate">{displayExercise(alt.exercise)}</p>
