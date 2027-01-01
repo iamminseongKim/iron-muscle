@@ -104,6 +104,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
   const [isRpeGuideOpen, setIsRpeGuideOpen] = useState<boolean>(false);
   const [groupModalTarget, setGroupModalTarget] = useState<WorkoutExercise | null>(null);
   const [roundRunnerGroupId, setRoundRunnerGroupId] = useState<string | null>(null);
+  const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(() => new Set());
   const [isReorderModalOpen, setIsReorderModalOpen] = useState<boolean>(false);
   const [replacingExerciseItem, setReplacingExerciseItem] = useState<WorkoutExercise | null>(null);
   const [autoregBanner, setAutoregBanner] = useState<{
@@ -1007,40 +1008,176 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
             </button>
           </div>
         ) : (
-          session.exercises.map((item, idx) => (
-            <div key={item.id} data-workout-exercise={item.id} data-dragging={drag?.sourceId === item.id || undefined} data-drop-placement={drag?.targetId === item.id ? drag.placement : undefined}
-              className={`${drag?.sourceId === item.id ? 'opacity-40' : ''} ${drag?.targetId === item.id ? drag.placement === 'before' ? 'border-t-4 border-accent' : 'border-b-4 border-accent' : ''}`}>
-            <ExerciseCard
-              exerciseItem={item}
-              restAfterSets={restAfterSets}
-              collapsed={Boolean(drag) || collapsedExerciseIds.has(item.id)}
-              onToggleCollapsed={() => setCollapsedExerciseIds(previous => {
-                const next = new Set(previous);
-                if (next.has(item.id)) next.delete(item.id); else next.add(item.id);
-                return next;
-              })}
-              weightUnit={item.weightUnit || 'kg'}
-              onUpdate={(updated) => handleUpdateExercise(idx, updated)}
-              onDelete={() => handleDeleteExercise(idx)}
-              onStartSet={setId => handleStartSet(item.id, setId)}
-              getSetProgress={setId => getSetProgress(session, item.id, setId)}
-              onCancelSetStart={setId => { const latest = loadActiveSession(); if (latest) saveWithRecovery(cancelWorkoutSetStart(latest, item.id, setId), 'active'); }}
-              onSetCompleted={setId => handleSetCompleted(item.id, setId)}
-              onOpenRpeGuide={() => setIsRpeGuideOpen(true)}
-              onOpenGroupModal={() => setGroupModalTarget(item)}
-              onUnlinkGroup={() => handleUnlinkExercise(item.id)}
-              onOpenRoundRunner={item.groupId && currentRound(groupRounds(session.exercises, item.groupId)) ? () => {
-                setRestTimerState(previous => ({ ...previous, isOpen: false }));
-                setRoundRunnerGroupId(item.groupId!);
-              } : undefined}
-              onReplace={() => {
-                setReplacingExerciseItem(item);
-                setIsAddModalOpen(true);
-              }}
-              isDark={isDark}
-            />
-            </div>
-          ))
+          (() => {
+            const blocks: { groupId?: string; items: { item: WorkoutExercise; idx: number }[] }[] = [];
+            session.exercises.forEach((item, idx) => {
+              const last = blocks[blocks.length - 1];
+              if (item.groupId && last?.groupId === item.groupId) {
+                last.items.push({ item, idx });
+              } else {
+                blocks.push({ groupId: item.groupId, items: [{ item, idx }] });
+              }
+            });
+
+            const renderCard = (item: WorkoutExercise, idx: number, inUnifiedGroup = false) => (
+              <div
+                key={item.id}
+                data-workout-exercise={item.id}
+                data-dragging={drag?.sourceId === item.id || undefined}
+                data-drop-placement={drag?.targetId === item.id ? drag.placement : undefined}
+                className={`${drag?.sourceId === item.id ? 'opacity-40' : ''} ${drag?.targetId === item.id ? drag.placement === 'before' ? 'border-t-4 border-accent' : 'border-b-4 border-accent' : ''}`}
+              >
+                <ExerciseCard
+                  exerciseItem={item}
+                  restAfterSets={restAfterSets}
+                  inUnifiedGroup={inUnifiedGroup}
+                  collapsed={Boolean(drag) || collapsedExerciseIds.has(item.id)}
+                  onToggleCollapsed={() => setCollapsedExerciseIds(previous => {
+                    const next = new Set(previous);
+                    if (next.has(item.id)) next.delete(item.id); else next.add(item.id);
+                    return next;
+                  })}
+                  weightUnit={item.weightUnit || 'kg'}
+                  onUpdate={(updated) => handleUpdateExercise(idx, updated)}
+                  onDelete={() => handleDeleteExercise(idx)}
+                  onStartSet={setId => handleStartSet(item.id, setId)}
+                  getSetProgress={setId => getSetProgress(session, item.id, setId)}
+                  onCancelSetStart={setId => { const latest = loadActiveSession(); if (latest) saveWithRecovery(cancelWorkoutSetStart(latest, item.id, setId), 'active'); }}
+                  onSetCompleted={setId => handleSetCompleted(item.id, setId)}
+                  onOpenRpeGuide={() => setIsRpeGuideOpen(true)}
+                  onOpenGroupModal={() => setGroupModalTarget(item)}
+                  onUnlinkGroup={() => handleUnlinkExercise(item.id)}
+                  onOpenRoundRunner={item.groupId && currentRound(groupRounds(session.exercises, item.groupId)) ? () => {
+                    setRestTimerState(previous => ({ ...previous, isOpen: false }));
+                    setRoundRunnerGroupId(item.groupId!);
+                  } : undefined}
+                  onReplace={() => {
+                    setReplacingExerciseItem(item);
+                    setIsAddModalOpen(true);
+                  }}
+                  isDark={isDark}
+                />
+              </div>
+            );
+
+            return blocks.map((block, blockIdx) => {
+              if (!block.groupId || block.items.length < 2) {
+                return block.items.map(({ item, idx }) => renderCard(item, idx, false));
+              }
+              const first = block.items[0].item;
+              const isSuperset = first.groupType === 'superset';
+              const accentBg = isSuperset ? 'bg-accent-strong' : 'bg-[#D76F47]';
+              const accentText = isSuperset ? 'text-accent-strong' : 'text-[#D76F47]';
+              const accentLine = isSuperset ? 'bg-accent-strong/35' : 'bg-[#D76F47]/35';
+              const accentBorder = isSuperset ? 'border-accent-strong' : 'border-[#D76F47]';
+              const rounds = groupRounds(session.exercises, block.groupId);
+              const nextRound = currentRound(rounds);
+              const doneRounds = rounds.filter(r => r.items.length > 0 && r.items.every(item => item.set.completed)).length;
+              const groupName = first.groupLabel
+                ? first.groupLabel.replace(/-\d+$/, '')
+                : (isSuperset ? t('슈퍼세트') : t('컴파운드세트'));
+              const isExpanded = expandedGroupIds.has(block.groupId);
+              const lastMember = block.items[block.items.length - 1].item;
+              const roundRestSeconds = lastMember.sets[lastMember.sets.length - 1]?.plannedRestSeconds ?? 90;
+
+              return (
+                <section
+                  key={`group-${block.groupId}-${blockIdx}`}
+                  data-unified-group={block.groupId}
+                  className={`rounded-2xl overflow-hidden border ${accentBorder}/50 bg-surface-elevated shadow-sm`}
+                >
+                  <div className="p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-xs font-black tracking-tight truncate ${accentText}`}>
+                        {groupName} · {doneRounds}/{rounds.length}{t('라운드 완료')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleUnlinkExercise(first.id)}
+                        className="text-xs font-semibold text-ink-secondary hover:text-ink-primary shrink-0"
+                      >
+                        {t('묶음 해제')}
+                      </button>
+                    </div>
+
+                    {/* Timeline: 1 → 2 → rest */}
+                    <div className="relative pl-6 space-y-3">
+                      <div aria-hidden="true" className={`absolute left-[8px] top-2.5 bottom-2.5 w-0.5 ${accentLine}`} />
+                      {block.items.map(({ item }, memberIdx) => {
+                        const completedCount = item.sets.filter(s => s.completed).length;
+                        const nextSet = nextRound?.items.find(r => r.exercise.id === item.id)?.set
+                          ?? item.sets.find(s => !s.completed);
+                        const unit = item.weightUnit || session.weightUnit || 'kg';
+                        const name = displayExercise(resolveRecordedExercise(item));
+                        return (
+                          <div key={item.id} className="relative flex items-start justify-between gap-2">
+                            <span className={`absolute -left-6 top-0.5 w-[18px] h-[18px] rounded-full ${accentBg} text-white text-[11px] font-black flex items-center justify-center`}>
+                              {memberIdx + 1}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-bold text-ink-primary truncate">{name}</p>
+                              {nextSet ? (
+                                <p className="text-xs text-ink-secondary mt-0.5">
+                                  {nextRound ? `${t('다음')} ${nextRound.number}R · ` : ''}
+                                  <strong className="text-ink-primary">{nextSet.weight}{unit} × {nextSet.reps}{t('회')}</strong>
+                                  {typeof nextSet.targetRpe === 'number' ? ` · RPE ${nextSet.targetRpe}` : ''}
+                                </p>
+                              ) : (
+                                <p className="text-xs text-ink-secondary mt-0.5">{t('모든 세트 완료')}</p>
+                              )}
+                            </div>
+                            <span className="text-xs text-ink-secondary shrink-0 mt-0.5 tds-num">
+                              {completedCount}/{item.sets.length}
+                            </span>
+                          </div>
+                        );
+                      })}
+                      <div className="relative flex items-center gap-2 text-xs text-ink-secondary">
+                        <span className={`absolute -left-6 w-[18px] h-[18px] rounded-full border ${accentBorder} bg-surface-elevated ${accentText} text-[11px] font-bold flex items-center justify-center`}>
+                          ↻
+                        </span>
+                        <span>{t('한 라운드 완료 후 휴식')} · {roundRestSeconds}{t('초')}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex gap-2 pt-1">
+                      {nextRound && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRestTimerState(previous => ({ ...previous, isOpen: false }));
+                            setRoundRunnerGroupId(block.groupId!);
+                          }}
+                          className={`flex-1 min-h-[42px] px-3 rounded-xl ${accentBg} text-white text-sm font-extrabold shadow-xs active:scale-95 transition`}
+                        >
+                          {nextRound.number}{t('라운드 진행')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() => setExpandedGroupIds(prev => {
+                          const next = new Set(prev);
+                          if (next.has(block.groupId!)) next.delete(block.groupId!);
+                          else next.add(block.groupId!);
+                          return next;
+                        })}
+                        className={`${nextRound ? 'shrink-0' : 'flex-1'} min-h-[42px] px-3.5 rounded-xl border border-line-subtle bg-surface-base text-xs font-bold text-ink-primary active:scale-95 transition`}
+                      >
+                        {t(isExpanded ? '상세 접기' : '상세 펼치기')}
+                      </button>
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="border-t border-line-subtle divide-y divide-line-subtle">
+                      {block.items.map(({ item, idx }) => renderCard(item, idx, true))}
+                    </div>
+                  )}
+                </section>
+              );
+            });
+          })()
         )}
       </div>
 

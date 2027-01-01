@@ -37,6 +37,7 @@ interface ExerciseCardProps {
   onOpenGroupModal?: () => void;
   onUnlinkGroup?: () => void;
   onOpenRoundRunner?: () => void;
+  inUnifiedGroup?: boolean;
   isDark?: boolean;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
@@ -58,6 +59,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
   onOpenGroupModal,
   onUnlinkGroup,
   onOpenRoundRunner,
+  inUnifiedGroup = false,
   isDark = false,
   collapsed = false,
   onToggleCollapsed,
@@ -192,11 +194,14 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
   };
 
   const isGrouped = Boolean(exerciseItem.groupId);
+  const memberBadge = isGrouped && exerciseItem.groupLabel
+    ? exerciseItem.groupLabel.split(' ').pop()
+    : null;
 
   return (
-    <div id={`exercise-${exerciseItem.id}`} className="scroll-mt-24 tds-card overflow-hidden transition-all">
-      {/* 묶음(슈퍼세트/컴파운드세트) 상단 배너 */}
-      {isGrouped && (
+    <div id={`exercise-${exerciseItem.id}`} className={`scroll-mt-24 overflow-hidden transition-all ${inUnifiedGroup ? 'bg-surface-elevated' : 'tds-card'}`}>
+      {/* 묶음(슈퍼세트/컴파운드세트) 상단 배너 (통합 컨테이너 밖에서 단독 렌더될 때만) */}
+      {isGrouped && !inUnifiedGroup && (
         <div className={`px-4 py-1.5 flex items-center justify-between text-xs font-black text-white ${
           exerciseItem.groupType === 'superset'
             ? 'bg-accent-strong'
@@ -236,7 +241,14 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
             <h3 className="select-none w-full text-base font-extrabold text-[#1D1D1F] dark:text-white tracking-tight">
               <button type="button" onClick={onToggleCollapsed} aria-expanded={!collapsed} className="w-full text-left flex items-start gap-1.5 min-h-[28px] hover:text-accent transition">
                 {collapsed ? <ChevronRight size={14} className="shrink-0 mt-1 text-gray-400" /> : <ChevronDown size={14} className="shrink-0 mt-1 text-gray-400" />}
-                <span className="min-w-0 break-words">{exerciseName}</span>
+                <span className="min-w-0 break-words flex items-center gap-1.5 flex-wrap">
+                  {inUnifiedGroup && memberBadge && (
+                    <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black text-white shrink-0 ${
+                      exerciseItem.groupType === 'superset' ? 'bg-accent-strong' : 'bg-[#D76F47]'
+                    }`}>{memberBadge}</span>
+                  )}
+                  <span>{exerciseName}</span>
+                </span>
               </button>
             </h3>
             <div className="pl-5 mt-0.5">
@@ -371,6 +383,14 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
       </div>
 
       <div hidden={collapsed}>
+      {inUnifiedGroup && onOpenRoundRunner && (
+        <div className="mx-3 mt-2 px-3 py-2 rounded-xl bg-accent/10 border border-accent/20 flex items-center justify-between gap-2 text-xs">
+          <span className="text-ink-secondary font-medium">{t('묶음 종목은 라운드 진행으로 함께 기록하는 것을 권장합니다.')}</span>
+          <button type="button" onClick={onOpenRoundRunner} className="shrink-0 px-2.5 py-1 rounded-lg bg-accent text-white text-[11px] font-bold">
+            {t('라운드 진행')}
+          </button>
+        </div>
+      )}
       {exerciseItem.notes && <p data-exercise-notes className="mx-3 my-2.5 px-3 py-2 rounded-xl bg-white/50 dark:bg-white/5 text-xs whitespace-pre-wrap break-words text-gray-600 dark:text-gray-300">{t('메모')} · {exerciseItem.notes}</p>}
       <details className="mx-3 mb-2 rounded-xl bg-white/40 dark:bg-white/5 overflow-hidden">
         <summary className="px-3 py-2 cursor-pointer text-xs text-gray-500 dark:text-gray-400 marker:text-gray-400">
