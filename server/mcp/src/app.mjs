@@ -35,7 +35,7 @@ async function readBody(req, limit) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export function createApp({ db, issuer, maxUsers = 10, adminUser = '', serverVersion = '0.4.0', answerMs, webhookOptions, pushOptions }) {
+export function createApp({ db, issuer, maxUsers = 10, adminUser = '', serverVersion = '0.5.0', answerMs, webhookOptions, pushOptions }) {
   const mcpUrl = `${issuer}/mcp`;
   const metadataUrl = `${issuer}/.well-known/oauth-protected-resource/mcp`;
   const provider = createProvider({ db, issuer, mcpUrl });
