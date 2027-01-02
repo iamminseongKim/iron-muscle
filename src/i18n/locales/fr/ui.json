@@ -1361,5 +1361,11 @@
   "아래로": "Descendre",
   "세트 위로 이동": "Monter la série",
   "세트 아래로 이동": "Descendre la série",
-  "버튼을 눌러 선택하세요": "Touchez pour choisir"
+  "버튼을 눌러 선택하세요": "Touchez pour choisir",
+  "새 버전으로 업데이트해 주세요.": "Veuillez mettre à jour vers la dernière version.",
+  "새 버전을 사용하려면 새로고침해 주세요.": "Actualisez pour utiliser la nouvelle version.",
+  "최신 버전": "Dernière version",
+  "진행 중인 운동 기록은 자동 저장됩니다.": "Votre séance en cours est enregistrée automatiquement.",
+  "지금 새로고침": "Actualiser maintenant",
+  "나중에": "Plus tard"
 }

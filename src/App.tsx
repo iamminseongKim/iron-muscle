@@ -10,6 +10,7 @@ import { HoldToCompleteButton } from './components/workout/HoldToCompleteButton'
 import { OfflineStatus } from './components/common/OfflineStatus';
 import { ToastViewport } from './components/common/Toast';
 import { FeatureGuideModal, shouldAutoShowGuide } from './components/common/FeatureGuideModal';
+import { UpdatePromptModal } from './components/common/UpdatePromptModal';
 import { RecoveryUndo } from './components/library/RecoveryPanel';
 import { Header } from './components/common/Header';
 import { TabNavigation } from './components/common/TabNavigation';
@@ -253,6 +254,7 @@ export const App: React.FC = () => {
       <TabNavigation activeTab={activeTab} onTabChange={setActiveTab} />
       <ToastViewport />
       <FeatureGuideModal open={isGuideOpen} onClose={() => setIsGuideOpen(false)} onSelectTab={setActiveTab} />
+      <UpdatePromptModal hasActiveSession={Boolean(activeSession && !activeSession.completed)} />
       </div>
       {isTouchLocked && (
         <div ref={lockRef} role="dialog" aria-modal="true" aria-labelledby="touch-lock-title"

@@ -1,6 +1,9 @@
-/* Build injects CACHE_NAME and CORE. No activation during an active client session. */
+/* Build injects CACHE_NAME and CORE. No activation during an active client session unless explicitly requested. */
 const base = new URL('./', self.location.href);
 const coreUrls = new Set(CORE.map(path => new URL(path, base).href));
+self.addEventListener('message', event => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+});
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll([...coreUrls])));
 });

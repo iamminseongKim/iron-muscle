@@ -12,26 +12,41 @@ export function OfflineStatus() {
     const connected = () => setOnline(navigator.onLine);
     window.addEventListener('online', connected); window.addEventListener('offline', connected);
     if (!('serviceWorker' in navigator) || !import.meta.env.PROD) setStatus('unsupported');
-    else navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).then(registration => {
-      if (!live) return;
-      const check = () => {
+    else {
+      let detach: (() => void) | undefined;
+      navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).then(registration => {
         if (!live) return;
-        if (registration.active) setStatus('ready');
-        if (registration.waiting) setUpdate(true);
-      };
-      check();
-      const observe = () => {
-        const worker = registration.installing;
-        worker?.addEventListener('statechange', () => {
-          check();
-          if (live && worker.state === 'redundant' && !registration.active) setStatus('error');
-        });
-      };
-      registration.addEventListener('updatefound', observe);
-      observe();
-      navigator.serviceWorker.ready.then(() => { if (live) setStatus('ready'); });
-      void registration.update().catch(() => {});
-    }).catch(() => { if (live) setStatus('error'); });
+        const check = () => {
+          if (!live) return;
+          if (registration.active) setStatus('ready');
+          if (registration.waiting) {
+            setUpdate(true);
+            window.dispatchEvent(new CustomEvent('iron_pwa_update_available', { detail: { registration } }));
+          }
+        };
+        check();
+        const observe = () => {
+          const worker = registration.installing;
+          worker?.addEventListener('statechange', () => {
+            check();
+            if (live && worker.state === 'redundant' && !registration.active) setStatus('error');
+          });
+        };
+        registration.addEventListener('updatefound', observe);
+        observe();
+        const onVisibility = () => {
+          if (!document.hidden && navigator.onLine) void registration.update().catch(() => {});
+        };
+        document.addEventListener('visibilitychange', onVisibility);
+        detach = () => {
+          document.removeEventListener('visibilitychange', onVisibility);
+          registration.removeEventListener('updatefound', observe);
+        };
+        navigator.serviceWorker.ready.then(() => { if (live) setStatus('ready'); });
+        void registration.update().catch(() => {});
+      }).catch(() => { if (live) setStatus('error'); });
+      return () => { live = false; detach?.(); window.removeEventListener('online', connected); window.removeEventListener('offline', connected); };
+    }
     return () => { live = false; window.removeEventListener('online', connected); window.removeEventListener('offline', connected); };
   }, []);
   if (Capacitor.isNativePlatform()) return null;

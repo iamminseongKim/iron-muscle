@@ -1361,5 +1361,11 @@
   "아래로": "Runter",
   "세트 위로 이동": "Satz nach oben",
   "세트 아래로 이동": "Satz nach unten",
-  "버튼을 눌러 선택하세요": "Zum Wählen tippen"
+  "버튼을 눌러 선택하세요": "Zum Wählen tippen",
+  "새 버전으로 업데이트해 주세요.": "Bitte auf die neueste Version aktualisieren.",
+  "새 버전을 사용하려면 새로고침해 주세요.": "Bitte neu laden, um die neue Version zu verwenden.",
+  "최신 버전": "Neueste Version",
+  "진행 중인 운동 기록은 자동 저장됩니다.": "Dein laufendes Training wird automatisch gespeichert.",
+  "지금 새로고침": "Jetzt neu laden",
+  "나중에": "Später"
 }
