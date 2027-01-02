@@ -2,6 +2,7 @@ import { t } from '../../i18n';
 import React, { useEffect, useState } from 'react';
 import { X, Clock, Zap, Info } from 'lucide-react';
 import { Tempo } from '../../types/workout';
+import { TempoControl } from './TempoControl';
 
 interface TempoModalProps {
   isOpen: boolean;
@@ -76,81 +77,16 @@ export const TempoModal: React.FC<TempoModalProps> = ({
 
         {/* Content */}
         <div className="p-4 space-y-4">
-          {/* 템포 입력 박스 3개 */}
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="p-2.5 bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl border border-black/5 dark:border-white/5">
-              <span className="text-[11px] text-gray-500 dark:text-gray-400 font-bold block mb-1.5 whitespace-nowrap">{t("이완 (내릴때)")}</span>
-              <div className="flex items-center justify-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setEccentric(Math.max(0, eccentric - 1))}
-                  className="w-7 h-7 shrink-0 rounded-lg bg-white dark:bg-[#1C1C1E] text-[#1D1D1F] dark:text-white font-black text-xs shadow-xs hover:opacity-80 transition"
-                >
-                  -
-                </button>
-                <span className="text-sm font-black text-[#FF9500] font-mono whitespace-nowrap shrink-0 min-w-[28px] text-center">
-                  {eccentric}{t("초")}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setEccentric(Math.min(30, eccentric + 1))}
-                  className="w-7 h-7 shrink-0 rounded-lg bg-white dark:bg-[#1C1C1E] text-[#1D1D1F] dark:text-white font-black text-xs shadow-xs hover:opacity-80 transition"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <div className="p-2.5 bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl border border-black/5 dark:border-white/5">
-              <span className="text-[11px] text-gray-500 dark:text-gray-400 font-bold block mb-1.5 whitespace-nowrap">{t("정지 (바닥)")}</span>
-              <div className="flex items-center justify-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setPause(Math.max(0, pause - 1))}
-                  className="w-7 h-7 shrink-0 rounded-lg bg-white dark:bg-[#1C1C1E] text-[#1D1D1F] dark:text-white font-black text-xs shadow-xs hover:opacity-80 transition"
-                >
-                  -
-                </button>
-                <span className="text-sm font-black text-accent font-mono whitespace-nowrap shrink-0 min-w-[28px] text-center">
-                  {pause}{t("초")}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPause(Math.min(30, pause + 1))}
-                  className="w-7 h-7 shrink-0 rounded-lg bg-white dark:bg-[#1C1C1E] text-[#1D1D1F] dark:text-white font-black text-xs shadow-xs hover:opacity-80 transition"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <div className="p-2.5 bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl border border-black/5 dark:border-white/5">
-              <span className="text-[11px] text-gray-500 dark:text-gray-400 font-bold block mb-1.5 whitespace-nowrap">{t("수축 (밀때)")}</span>
-              <div className="flex items-center justify-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setConcentric(Math.max(0, concentric - 1))}
-                  className="w-7 h-7 shrink-0 rounded-lg bg-white dark:bg-[#1C1C1E] text-[#1D1D1F] dark:text-white font-black text-xs shadow-xs hover:opacity-80 transition"
-                >
-                  -
-                </button>
-                <span className="text-sm font-black text-accent font-mono whitespace-nowrap shrink-0 min-w-[28px] text-center">
-                  {concentric}{t("초")}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setConcentric(Math.min(30, concentric + 1))}
-                  className="w-7 h-7 shrink-0 rounded-lg bg-white dark:bg-[#1C1C1E] text-[#1D1D1F] dark:text-white font-black text-xs shadow-xs hover:opacity-80 transition"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-          </div>
+          {/* 템포 조절 컨트롤 (44pt+) */}
+          <TempoControl
+            value={{ eccentric, pause, concentric }}
+            onChange={applyPreset}
+            onReset={() => applyPreset({ eccentric: 2, pause: 0, concentric: 1 })}
+          />
 
           <div className="flex items-center justify-between px-3 py-2 bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl text-xs font-semibold">
             <span className="text-gray-500 dark:text-gray-400">{t("1회 반복당 긴장 시간:")}</span>
-            <span className="font-extrabold text-[#1D1D1F] dark:text-white text-sm">
+            <span className="tds-num font-extrabold text-[#1D1D1F] dark:text-white text-sm">
               {t("총")} <span className="text-[#FF9500] font-black">{totalSecPerRep}{t("초")}</span> ({t("10회 시")} {totalSecPerRep * 10}{t("초 지속")})
             </span>
           </div>

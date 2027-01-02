@@ -1101,7 +1101,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
                       <button
                         type="button"
                         onClick={() => handleUnlinkGroup(block.items.map(({ item }) => item.id))}
-                        className="text-xs font-semibold text-ink-secondary hover:text-ink-primary shrink-0"
+                        className="min-h-[44px] px-2.5 -mr-2 inline-flex items-center text-xs font-semibold text-ink-secondary hover:text-ink-primary shrink-0 rounded-lg"
                       >
                         {t('묶음 해제')}
                       </button>

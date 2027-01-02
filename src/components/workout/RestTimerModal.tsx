@@ -456,10 +456,11 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
             <span className="text-[11px] font-bold">{t("최소화")}</span>
           </button>
 
-          <div>
+          <div className="min-w-0 flex-1 px-2">
             <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">{t("휴식 시간")}</span>
-            <h3 className="font-extrabold text-sm text-[#1D1D1F] dark:text-white truncate max-w-[160px]">
-              {exerciseName || t('운동')} #{setNumber}{t("세트")} {t("휴식")}
+            <h3 className="font-extrabold text-sm text-[#1D1D1F] dark:text-white flex items-center justify-center gap-1 min-w-0">
+              <span className="truncate min-w-0">{exerciseName || t('운동')}</span>
+              <span className="shrink-0 whitespace-nowrap">#{setNumber}{t("세트")} {t("휴식")}</span>
             </h3>
           </div>
 

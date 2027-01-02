@@ -129,7 +129,7 @@ export const GroupRoundModal: React.FC<GroupRoundModalProps> = ({ rounds, askSur
                         <span className="tds-num w-5 h-5 rounded-full bg-accent/15 text-accent text-[11px] font-extrabold flex items-center justify-center shrink-0">
                           {idx + 1}
                         </span>
-                        <span className="text-sm font-bold text-ink-primary truncate">
+                        <span className="text-sm font-bold text-ink-primary line-clamp-2 break-words">
                           {displayExercise(base)}
                         </span>
                       </div>

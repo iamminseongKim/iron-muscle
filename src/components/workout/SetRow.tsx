@@ -219,13 +219,17 @@ export const SetRow: React.FC<SetRowProps> = ({
 
   return (
     <>
-      <div data-workout-set={set.id} className={`px-2 py-2 transition-colors border-b border-line-subtle last:border-b-0 ${
-        set.completed ? 'bg-transparent' : 'bg-transparent'
+      <div data-workout-set={set.id} className={`px-1.5 py-1.5 transition-colors border-b border-line-subtle last:border-b-0 ${
+        set.completed
+          ? 'bg-emerald-500/[0.06] dark:bg-emerald-400/[0.08]'
+          : progress.kind === 'active'
+          ? 'bg-accent/[0.06] dark:bg-accent/[0.10] border-l-[3px] border-l-accent pl-[calc(0.375rem-3px)]'
+          : 'bg-transparent'
       }`}>
         {!set.completed && set.weightNeedsConfirmation && <p role="status" className="py-1 text-xs text-amber-600 dark:text-amber-400">{t('새 기구의 중량을 확인하세요.')}{set.previousWeight !== undefined && ` (${set.previousWeight}${weightUnit})`}</p>}
-        {(progress.kind === 'active' || set.setType && set.setType !== 'UNSPECIFIED' || set.targetRpe !== undefined || target || set.targetRir !== undefined || set.plannedRepRange || set.completed) && <div className="flex flex-wrap items-center justify-between gap-1 py-1 text-[11px]">
+        {(progress.kind === 'active' || set.setType && set.setType !== 'UNSPECIFIED' || set.targetRpe !== undefined || target || set.targetRir !== undefined || set.plannedRepRange || set.completed) && <div className="flex flex-wrap items-center justify-between gap-1 py-0.5 text-[11px]">
           {progress.kind === 'active' && <span className="text-accent font-bold">{t('운동 중')} · {t('마치면 세트 완료를 누르세요.')}</span>}
-          <span className="text-gray-500">{[
+          <span className={set.completed ? 'text-emerald-700 dark:text-emerald-300 font-semibold' : 'text-gray-500'}>{[
             set.completed ? t('완료됨') : null,
             set.setType && set.setType !== 'UNSPECIFIED' ? t(SET_TYPE_LABELS[set.setType]) : null,
             set.targetRir !== undefined ? `${t('목표 RIR')} ${set.targetRir}` : null,
@@ -234,35 +238,44 @@ export const SetRow: React.FC<SetRowProps> = ({
           ].filter(Boolean).join(' · ')}</span>
             {set.targetRpe !== undefined && <span data-target-rpe className="rounded-md bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 font-bold text-amber-800 dark:text-amber-200">{t('목표 RPE')} {set.targetRpe}</span>}
             {target && <span data-target-tempo className="rounded-md bg-cyan-50 dark:bg-cyan-950/40 px-1.5 py-0.5 font-bold text-cyan-800 dark:text-cyan-200">{t('목표 템포')} {target.eccentric}-{target.pause}-{target.concentric}{t('초')}</span>}
-          {set.completed && <button type="button" className="min-h-[36px] px-2 text-accent" onClick={() => { setFeedbackAt(null); setFeedbackOpen(true); }}>{t('기록 수정')}</button>}
+          {set.completed && <button type="button" className="min-h-[44px] -my-2 px-2 inline-flex items-center text-accent font-semibold" onClick={() => { setFeedbackAt(null); setFeedbackOpen(true); }}>{t('기록 수정')}</button>}
         </div>}
         {/* Line 1: Core Inputs (Set #, Weight, Reps, Complete Check) */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {/* 세트 번호 및 편측(L/R) 선택 */}
           <div className="w-7 shrink-0 flex flex-col items-center justify-center">
-            <span className={`tds-num text-xs font-bold ${set.completed ? 'text-accent' : 'text-ink-tertiary'}`}>#{index + 1}</span>
+            <span className={`tds-num text-xs font-bold ${set.completed ? 'text-emerald-700 dark:text-emerald-300' : progress.kind === 'active' ? 'text-accent' : 'text-ink-tertiary'}`}>#{index + 1}</span>
             {executionMode === 'unilateral' && (
               <button
                 type="button"
                 onClick={handleCycleSide}
-                className={`mt-0.5 px-1 py-0.2 text-[9px] font-black rounded-md transition ${
+                className="min-h-[44px] min-w-[32px] -my-3 -mx-1 flex items-center justify-center"
+                title={t("클릭하여 좌(L) / 우(R) / 양쪽 전환")}
+                aria-label={`${index + 1}${t("세트 편측 전환")} (${set.side === 'left' ? t('좌') : set.side === 'right' ? t('우') : t('양')})`}
+              >
+                <span className={`px-1.5 py-0.5 text-[10px] font-black rounded-md transition ${
                   set.side === 'left'
                     ? 'bg-accent text-white shadow-xs'
                     : set.side === 'right'
                     ? 'bg-accent text-white shadow-xs'
                     : 'bg-gray-200 dark:bg-[#3A3A3C] text-gray-600 dark:text-gray-300'
-                }`}
-                title={t("클릭하여 좌(L) / 우(R) / 양쪽 전환")}
-              >
-                {set.side === 'left' ? t('좌') : set.side === 'right' ? t('우') : t('양')}
+                }`}>
+                  {set.side === 'left' ? t('좌') : set.side === 'right' ? t('우') : t('양')}
+                </span>
               </button>
             )}
           </div>
 
           {/* 중량 (kg/lbs) 입력 */}
-          <div className="flex-1 min-w-0 relative">
+          <div className={`flex-[1.35] min-w-0 flex items-center rounded-lg min-h-[44px] h-11 px-2 border transition ${
+            isWeightFresh
+              ? 'bg-accent/10 dark:bg-accent/15 border-accent ring-2 ring-accent/10'
+              : set.completed
+              ? 'bg-white/60 dark:bg-white/[0.04] border-transparent focus-within:border-accent-strong focus-within:bg-white dark:focus-within:bg-[#1E1B24]'
+              : 'bg-[#F4F3F8] dark:bg-[#302B37] border-transparent focus-within:border-accent-strong focus-within:bg-white dark:focus-within:bg-[#1E1B24]'
+          }`}>
             {isAssisted && (
-              <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs font-black text-accent pointer-events-none select-none">
+              <span className="text-xs font-black text-accent pointer-events-none select-none shrink-0 pr-0.5">
                 -
               </span>
             )}
@@ -286,21 +299,27 @@ export const SetRow: React.FC<SetRowProps> = ({
                 }
               }}
               onChange={(e) => handleWeightChange(e.target.value)}
-              className={`numeric-set-input w-full text-center rounded-lg h-9 py-1 px-1 ${
-                isAssisted ? 'pl-4 pr-7' : 'pr-7'
-              } text-sm font-extrabold transition outline-none border ${
+              className={`numeric-set-input tds-num flex-1 min-w-0 w-full h-full text-center bg-transparent text-base font-extrabold outline-none ${
                 isWeightFresh
-                  ? 'bg-accent/10 dark:bg-accent/15 text-accent border-accent ring-2 ring-accent/10'
-                  : 'bg-[#F4F3F8] dark:bg-[#302B37] text-[#24212B] dark:text-white border-transparent focus:border-accent-strong focus:bg-white dark:focus:bg-[#1E1B24]'
+                  ? 'text-accent'
+                  : set.completed
+                  ? 'text-ink-secondary'
+                  : 'text-[#24212B] dark:text-white'
               }`}
             />
-            <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 font-bold pointer-events-none">
+            <span className="shrink-0 pl-1 text-[11px] text-gray-400 font-bold pointer-events-none">
               {weightUnit}
             </span>
           </div>
 
           {/* 횟수 (reps) 입력 */}
-          <div className="flex-1 min-w-0 relative">
+          <div className={`flex-[0.95] min-w-0 flex items-center rounded-lg min-h-[44px] h-11 px-2 border transition ${
+            isRepsFresh
+              ? 'bg-accent/10 dark:bg-accent/15 border-accent ring-2 ring-accent/10'
+              : set.completed
+              ? 'bg-white/60 dark:bg-white/[0.04] border-transparent focus-within:border-accent-strong focus-within:bg-white dark:focus-within:bg-[#1E1B24]'
+              : 'bg-[#F4F3F8] dark:bg-[#302B37] border-transparent focus-within:border-accent-strong focus-within:bg-white dark:focus-within:bg-[#1E1B24]'
+          }`}>
             <input
               aria-label={`${index + 1}${t("세트 횟수")}`}
               ref={repsInputRef}
@@ -320,13 +339,15 @@ export const SetRow: React.FC<SetRowProps> = ({
                 }
               }}
               onChange={(e) => handleRepsChange(e.target.value)}
-              className={`numeric-set-input w-full text-center rounded-lg h-9 py-1 px-1 pr-5 text-sm font-extrabold transition outline-none border ${
+              className={`numeric-set-input tds-num flex-1 min-w-0 w-full h-full text-center bg-transparent text-base font-extrabold outline-none ${
                 isRepsFresh
-                  ? 'bg-accent/10 dark:bg-accent/15 text-accent border-accent ring-2 ring-accent/10'
-                  : 'bg-[#F4F3F8] dark:bg-[#302B37] text-[#24212B] dark:text-white border-transparent focus:border-accent-strong focus:bg-white dark:focus:bg-[#1E1B24]'
+                  ? 'text-accent'
+                  : set.completed
+                  ? 'text-ink-secondary'
+                  : 'text-[#24212B] dark:text-white'
               }`}
             />
-            <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 font-bold pointer-events-none">{t("회")}</span>
+            <span className="shrink-0 pl-0.5 text-[11px] text-gray-400 font-bold pointer-events-none">{t("회")}</span>
           </div>
 
           {/* 세트 완료 체크 버튼 (라운드 체크) */}
@@ -337,17 +358,26 @@ export const SetRow: React.FC<SetRowProps> = ({
             title={t(set.completed ? '완료 취소' : set.startedAt || !onStart ? '세트 완료' : '세트 시작')}
             aria-pressed={set.completed}
             onClick={handleToggleComplete}
-            className={`w-20 min-h-[40px] text-[11px] font-bold disabled:opacity-35 shrink-0 rounded-xl flex items-center justify-center transition-all ${
+            className={`w-[68px] min-h-[44px] px-1 text-[11px] font-bold disabled:opacity-35 shrink-0 rounded-xl flex items-center justify-center gap-0.5 transition-all ${
               set.completed
-                ? 'bg-gray-100 dark:bg-white/10 text-gray-500 active:scale-95'
-                : set.startedAt ? 'bg-accent text-white active:scale-95' : 'bg-[#F4F3F8] dark:bg-[#302B37] text-gray-500 hover:text-accent-strong active:scale-95'
+                ? 'bg-emerald-500/15 dark:bg-emerald-400/20 text-emerald-700 dark:text-emerald-300 active:scale-95'
+                : set.startedAt
+                ? 'bg-accent text-white shadow-xs active:scale-95'
+                : 'bg-[#F4F3F8] dark:bg-[#302B37] text-ink-secondary hover:text-accent-strong active:scale-95'
             }`}
           >
-            {t(set.completed ? '완료 취소' : waiting ? '대기' : !set.startedAt && onStart ? '시작' : '세트 완료')}
+            {set.completed && <Check size={14} strokeWidth={2.5} aria-hidden="true" className="shrink-0" />}
+            <span className="truncate">{t(set.completed ? '완료' : waiting ? '대기' : !set.startedAt && onStart ? '시작' : '완료')}</span>
           </button>
-          <button type="button" aria-label={`${index + 1}${t("세트 상세 옵션")}`} aria-expanded={showOptions} onClick={() => setShowOptions(!showOptions)} className={`relative w-7 h-9 shrink-0 flex items-center justify-center rounded-lg ${showOptions ? 'bg-accent/10 text-accent' : 'text-gray-400'}`}>
-            <MoreHorizontal size={16} />
-            {(hasActualRpe || hasTempo || hasCommentOrTags || hasRestTime) && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-accent" />}
+          <button
+            type="button"
+            aria-label={`${index + 1}${t("세트 상세 옵션")}`}
+            aria-expanded={showOptions}
+            onClick={() => setShowOptions(!showOptions)}
+            className={`relative ml-0.5 size-11 shrink-0 flex items-center justify-center rounded-xl ${showOptions ? 'bg-accent/10 text-accent' : 'text-gray-400'}`}
+          >
+            <MoreHorizontal size={18} />
+            {(hasActualRpe || hasTempo || hasCommentOrTags || hasRestTime) && <span className="absolute top-2.5 right-2.5 w-1.5 h-1.5 rounded-full bg-accent" />}
           </button>
         </div>
 
@@ -399,7 +429,7 @@ export const SetRow: React.FC<SetRowProps> = ({
                 aria-label={`${index + 1}${t("세트 RPE")}`}
                 value={(set.provenance === 'recorded' || set.rpeSource === 'recorded') ? set.rpe ?? '' : ''}
                 onChange={handleRpeChange}
-                className={`appearance-none font-bold text-[11px] rounded-lg pl-2 pr-5 py-1 outline-none cursor-pointer transition border ${
+                className={`appearance-none min-h-[44px] font-bold text-[11px] rounded-lg pl-2.5 pr-6 py-1 outline-none cursor-pointer transition border ${
                   hasActualRpe
                     ? 'bg-amber-500/15 text-[#FF9500] border-amber-500/30'
                     : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-gray-500 dark:text-gray-400 border-transparent hover:border-black/10'
@@ -416,14 +446,14 @@ export const SetRow: React.FC<SetRowProps> = ({
                 <option value="6.5">RPE 6.5</option>
                 <option value="6">{t("RPE 6 (웜업)")}</option>
               </select>
-              <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[8px] text-gray-400 pointer-events-none">▼</span>
+              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[8px] text-gray-400 pointer-events-none">▼</span>
             </div>
 
             {/* 템포 버튼 */}
             <button
               type="button"
               onClick={() => setIsTempoModalOpen(true)}
-              className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition ${
+              className={`min-h-[44px] px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition ${
                 hasTempo
                   ? 'bg-amber-500/15 text-[#FF9500]'
                   : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-white'
@@ -440,7 +470,7 @@ export const SetRow: React.FC<SetRowProps> = ({
             <button
               type="button"
               onClick={() => setIsCommentModalOpen(true)}
-              className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition ${
+              className={`min-h-[44px] px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition ${
                 hasCommentOrTags
                   ? 'bg-accent/10 text-accent'
                   : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-white'
@@ -466,10 +496,11 @@ export const SetRow: React.FC<SetRowProps> = ({
           <button
             type="button"
             onClick={onDelete}
-            className="p-1 text-gray-400 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition shrink-0 ml-auto"
+            aria-label={`${index + 1}${t("세트 삭제")}`}
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-400 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition shrink-0 ml-auto"
             title={t("세트 삭제")}
           >
-            <X size={15} />
+            <X size={16} />
           </button>
         </div>
 

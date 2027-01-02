@@ -259,9 +259,9 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
             <button
               type="button"
               onClick={onUnlinkGroup}
-              className="px-2 py-0.5 rounded-full bg-black/20 hover:bg-black/40 text-[10px] transition flex items-center gap-1"
+              className="min-h-[44px] px-2.5 rounded-full bg-black/20 hover:bg-black/40 text-[11px] font-semibold transition flex items-center gap-1"
             >
-              <Unlink size={10} />
+              <Unlink size={12} />
               {t("묶음 해제")}
             </button>
           </div>
@@ -273,7 +273,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
         <div className="flex items-start justify-between gap-2 px-3 pt-3 pb-2">
           <div className="min-w-0 flex-1">
             <h3 className="select-none w-full text-base font-extrabold text-[#1D1D1F] dark:text-white tracking-tight">
-              <button type="button" onClick={onToggleCollapsed} aria-expanded={!collapsed} className="w-full text-left flex items-start gap-1.5 min-h-[28px] hover:text-accent transition">
+              <button type="button" onClick={onToggleCollapsed} aria-expanded={!collapsed} className="w-full text-left flex items-start gap-1.5 min-h-[44px] hover:text-accent transition">
                 {collapsed ? <ChevronRight size={14} className="shrink-0 mt-1 text-gray-400" /> : <ChevronDown size={14} className="shrink-0 mt-1 text-gray-400" />}
                 <span className="min-w-0 break-words flex items-center gap-1.5 flex-wrap">
                   {inUnifiedGroup && memberBadge && (
@@ -367,8 +367,8 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
               </span>
             )}
             {(!collapsed && exerciseItem.machineSetting) && (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-gray-100 dark:bg-white/10 text-gray-500 text-[10px] font-medium truncate max-w-[150px]">
-                <Ruler size={11} /> {exerciseItem.machineSetting}
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gray-100 dark:bg-white/10 text-gray-500 text-[11px] font-medium break-words">
+                <Ruler size={11} className="shrink-0" /> {exerciseItem.machineSetting}
               </span>
             )}
             {(!collapsed && isDumbbellEquipment) && (
@@ -706,19 +706,19 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
         <button type="button" onClick={() => setShowQuickSets(v => !v)} aria-expanded={showQuickSets} className="tds-pressable px-3 py-1.5 rounded-full text-xs font-bold text-accent bg-accent/10 flex items-center gap-1"><Zap size={13} />{t("세트 퀵 설정")}</button>
       </div>
       {showQuickSets && <QuickSetEditor key={currentUnit} item={exerciseItem} unit={currentUnit} onApply={onUpdate} onClose={() => setShowQuickSets(false)} />}
-      <div className="px-4 py-1.5 flex items-center gap-2 text-[11px] font-semibold text-ink-tertiary border-b border-line-subtle">
+      <div className="px-3.5 py-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-ink-tertiary border-b border-line-subtle">
         <span className="w-7 shrink-0 text-center">{t("세트")}</span>
         <button
           type="button"
           onClick={handleToggleExerciseUnit}
-          className="flex-1 text-center font-semibold text-ink-secondary hover:opacity-80 transition flex items-center justify-center gap-1"
+          className="flex-[1.35] text-center font-semibold text-ink-secondary hover:opacity-80 transition flex items-center justify-center gap-1"
           title={t("클릭하여 이 종목의 중량 단위(kg ⇋ lb) 즉시 전환")}
         >
           <span>{isAssisted ? `${t("보조 무게")} (-${currentUnit})` : `${t("무게")} (${currentUnit})`}</span>
         </button>
-        <span className="flex-1 text-center">{t("횟수")}</span>
-        <span className="w-20 shrink-0" aria-hidden="true" />
-        <span className="w-7 shrink-0" aria-hidden="true" />
+        <span className="flex-[0.95] text-center">{t("횟수")}</span>
+        <span className="w-[68px] shrink-0" aria-hidden="true" />
+        <span className="w-11 ml-0.5 shrink-0" aria-hidden="true" />
       </div>
 
       {/* Sets List */}
